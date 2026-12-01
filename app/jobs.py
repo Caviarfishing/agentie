@@ -11,12 +11,75 @@ from sqlmodel import select
 
 from . import pipeline
 from .config import PLAN_HOUR, PUBLIC_URL, TIMEZONE, brands
-from .db import Clip, Post, session
+from .db import Asset, Clip, Job, Post, session
 from .publish import networks
 from .strategy.growth import plan_day
 
 log = logging.getLogger(__name__)
-work: "queue.Queue[tuple]" = queue.Queue()
+class _Work:
+    """Coadă persistentă: fiecare lucru se scrie în baza de date, ca să nu se piardă la repornire."""
+    def __init__(self):
+        self.q: "queue.Queue[tuple]" = queue.Queue()
+
+    def put(self, item: tuple, _jid: int | None = None):
+        import json as _json
+        if _jid is None:
+            with session() as s:
+                j = Job(kind=item[0], args=_json.dumps(list(item[1:]), ensure_ascii=False, default=str))
+                s.add(j)
+                s.commit()
+                s.refresh(j)
+                _jid = j.id
+        self.q.put((_jid, item))
+
+    def get(self):
+        return self.q.get()
+
+    def task_done(self):
+        self.q.task_done()
+
+    def qsize(self):
+        return self.q.qsize()
+
+
+work = _Work()
+
+
+def _mark(jid: int, status: str):
+    with session() as s:
+        j = s.get(Job, jid)
+        if j:
+            j.status = status
+            s.add(j)
+            s.commit()
+
+
+def resume():
+    """La pornire: reia tot ce era în lucru sau în coadă (și materialele rămase neterminate)."""
+    import json as _json
+    with session() as s:
+        jobs_ = s.exec(select(Job).where(Job.status.in_(["queued", "running"])).order_by(Job.id)).all()
+        pend = [(j.id, (j.kind, *_json.loads(j.args or "[]"))) for j in jobs_]
+        queued_assets = {a for jid, it in pend if it[0] == "asset" for a in it[1:2]}
+        stuck = s.exec(select(Asset).where(Asset.status.in_(["new", "processing"]))).all()
+        for a in stuck:
+            if a.id not in queued_assets:
+                j = Job(kind="asset", args=_json.dumps([a.id]))
+                s.add(j)
+                s.commit()
+                s.refresh(j)
+                pend.append((j.id, ("asset", a.id)))
+        for c in s.exec(select(Clip).where(Clip.status == "regenerare")).all():
+            if not any(it[0] == "regen" and it[1] == c.id for _, it in pend):
+                j = Job(kind="regen", args=_json.dumps([c.id]))
+                s.add(j)
+                s.commit()
+                s.refresh(j)
+                pend.append((j.id, ("regen", c.id)))
+    for jid, it in pend:
+        work.put(it, _jid=jid)
+    if pend:
+        log.info("Reiau %d lucrări rămase", len(pend))
 
 
 def notify(title: str, msg: str, url: str = ""):
@@ -32,7 +95,9 @@ def notify(title: str, msg: str, url: str = ""):
 
 def _worker():
     while True:
-        kind, *args = work.get()
+        jid, (kind, *args) = work.get()
+        _mark(jid, "running")
+        ok = True
         try:
             if kind == "asset":
                 pipeline.process_asset(*args)
@@ -60,8 +125,10 @@ def _worker():
                 pipeline.process_batch(*args)
                 notify("Clipuri noi gata", "Agentul a terminat montajele. Intră să le vezi.")
         except Exception:
+            ok = False
             log.exception("job")
         finally:
+            _mark(jid, "done" if ok else "error")
             work.task_done()
 
 
@@ -154,6 +221,10 @@ def nightly():
 
 
 def start():
+    try:
+        resume()
+    except Exception:
+        log.exception("reluare coadă")
     threading.Thread(target=_worker, daemon=True).start()
     from . import music_library   # biblioteca de muzică gratuită se completează singură în fundal
     threading.Thread(target=music_library.fill_all, daemon=True).start()

@@ -48,6 +48,15 @@ class Clip(SQLModel, table=True):
     created: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
+class Job(SQLModel, table=True):
+    """Coada de lucru salvată: dacă serverul repornește (ex. la o actualizare), lucrul continuă."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    kind: str
+    args: str = "[]"
+    status: str = "queued"          # queued | running | done | error
+    created: NaiveDatetime = Field(default_factory=datetime.utcnow)
+
+
 class Setting(SQLModel, table=True):
     """Setările tale: mențiuni și hashtaguri preferate etc."""
     key: str = Field(primary_key=True)

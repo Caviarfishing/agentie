@@ -38,6 +38,9 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "selected":
+                pipeline.make_selected(*args)
+                notify("Filmele din clipurile alese sunt gata", "Le găsești în fila Noi.")
             elif kind == "retext":
                 pipeline.retext_clip(*args)
             elif kind == "remake":

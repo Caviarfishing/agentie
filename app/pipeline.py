@@ -267,14 +267,52 @@ def make_films(brand_key: str, request: str = "", count: int = 1) -> str:
     return f"{count} clipuri: {last}"[:200]
 
 
+def make_selected(brand_key: str, ids: list[int], count: int = 2, durata: str = "30-60", request: str = "",
+                  style: str = "auto", look: str = "auto") -> None:
+    """Filme din materialele bifate de tine: fiecare variantă e altfel (altă poveste, alt stil, alt ritm)."""
+    b = get_brand(brand_key)
+    with session() as s:
+        rows = s.exec(select(Asset).where(Asset.id.in_(ids), Asset.status == "done")).all()
+    vids = sorted([a for a in rows if a.kind == "video" and a.analysis], key=lambda a: a.id)
+    pics = [a.path for a in rows if a.kind == "photo"]
+    if not vids and pics:
+        for i in range(count):
+            ideas = brain.photo_ideas(b, pics, avoid=recent_hooks(brand_key))
+            seed = random.randint(1, 10 ** 6)
+            r = photo_variant(b, f"{brand_key}_sel_{seed}", pics, ideas["hooks"][0], ideas.get("lines"), seed=seed,
+                              style=style if style != "auto" else VARIETY[i % len(VARIETY)], look=look)
+            _save_clips(brand_key, rows[0].id, [r], ideas)
+        return
+    lo, hi = (int(x) for x in (durata if "-" in durata else "30-60").split("-"))
+    for i in range(max(1, min(5, count))):
+        seed = random.randint(1, 10 ** 6)
+        st = style if style != "auto" else ("auto" if i == 0 else VARIETY[i % len(VARIETY)])
+        try:
+            if brain.api_key():
+                make_film(brand_key, request, [a.id for a in vids], seed=seed, style=st, look=look, durata=durata)
+                continue
+            data = [json.loads(v.analysis) for v in vids]
+            hooks = []
+            for d in data:
+                hooks += d.get("ideas", {}).get("hooks", [])
+            hooks = [h for h in hooks if h.get("text") not in recent_hooks(brand_key)] or brain._fallback_hooks(b, recent_hooks(brand_key))
+            r = story_variant(b, f"{brand_key}_sel_{seed}", [(v.path, d["an"]) for v, d in zip(vids, data)],
+                              random.choice(hooks), seed=seed, style=st, look=look, total=random.uniform(lo, hi))
+            r["fmt"] = "film"
+            r["meta"] = {"assets": [a.id for a in vids], "request": request}
+            _save_clips(brand_key, vids[0].id, [r], data[0].get("ideas", {}))
+        except Exception:
+            log.error(traceback.format_exc())
+
+
 def make_film(brand_key: str, request: str = "", ids: list[int] | None = None, seed: int = 0,
-              style: str = "auto", look: str = "auto") -> str:
+              style: str = "auto", look: str = "auto", durata: str = "") -> str:
     """Un singur film din mai multe clipuri, gândit de regizorul AI (din cererea ta sau dintr-o ieșire)."""
     b = get_brand(brand_key)
     lib, sources = library_summary(brand_key, ids)
     if not lib:
         raise RuntimeError("Nu sunt clipuri procesate în galerie.")
-    plan = brain.direct_multi(b, lib, request, avoid=recent_hooks(brand_key))
+    plan = brain.direct_multi(b, lib, request, avoid=recent_hooks(brand_key), durata=durata)
     if not plan:
         if not brain.api_key():
             # fără cheie AI: colaj automat din momentele cu cea mai multă acțiune

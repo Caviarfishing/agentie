@@ -176,10 +176,10 @@ def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, 
 
 
 def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None, seed: int = 0,
-                  style: str = "auto", frame: str = "auto", look: str = "auto") -> dict:
+                  style: str = "auto", frame: str = "auto", look: str = "auto", total: float = 0) -> dict:
     """Colaj din mai multe clipuri ale aceleiași ieșiri (lupta → captura → eliberarea) într-o singură poveste."""
     rnd = random.Random(seed)
-    per = max(5.0, rnd.uniform(18, 25) / len(items))
+    per = max(5.0, (total or rnd.uniform(18, 25)) / len(items))
     parts = _slowmo_hook(*items[rnd.choice([-1, 0]) if seed else -1])  # începe cu cel mai tare moment
     for src, an in items:
         parts += _story(src, pick_segments(an, per, max_len=rnd.choice([2.5, 3.0, 3.5])),

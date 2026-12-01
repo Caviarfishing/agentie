@@ -217,12 +217,14 @@ captura → poze → eliberare), iar între ieșiri diferite, în ordinea datelo
 (flash=true) cu momentul cel mai tare. Dă pentru fiecare bucată phase și focus {x, y} (unde e peștele/bila/subiectul)."""
 
 
-def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: list[str] | None = None) -> dict | None:
+def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: list[str] | None = None,
+                 durata: str = "") -> dict | None:
     """Regizor pe mai multe clipuri: din galerie (sau ce ceri tu) face un singur film."""
     if not _client() or not library:
         return None
     lib = json.dumps(library, ensure_ascii=False)[:60000]
-    prompt = (f"{_prefs()}" + (f"CEREREA PROPRIETARULUI: „{request}”. Alege DOAR clipurile care se potrivesc cererii.\n" if request else "")
+    prompt = (f"{_prefs()}" + (f"DURATA CERUTĂ PENTRU FILMUL ACESTA: {durata} secunde (are prioritate).\n" if durata else "")
+              + (f"CEREREA PROPRIETARULUI: „{request}”. Alege DOAR clipurile care se potrivesc cererii.\n" if request else "")
               + f"GALERIA: {lib}\n\n{MULTI}\n\n{RULES}{_avoid(avoid)}{_angle()}\n"
               "Dacă nimic din galerie nu se potrivește cererii, întoarce segments gol și explică în why.\n"
               "JSON: {\"title\": \"titlu scurt pentru final, opțional\", \"style\": \"cinematic|comedy|actiune|documentar|emotional|viral\", "

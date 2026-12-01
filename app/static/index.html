@@ -82,7 +82,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
     <label for="rtitle">Titlul de final</label><input id="rtitle" placeholder="ex: VARA 2026 (gol = îl alege agentul)">
     <label>Din ce perioadă</label><div class="opts" id="rdays"></div>
     <button class="btn" id="rgo" style="width:100%">Fă colajul</button></div>
-  <h2>Materialele tale</h2><p class="mut" style="margin-top:-4px">Din oricare poți face oricând clipuri noi, chiar dacă le-ai șters pe cele vechi.</p><div id="assets"></div>
+  <h2>Materialele tale</h2><p class="mut" style="margin-top:-4px">Din oricare poți face oricând clipuri noi. Bifează mai multe ☑ ca să faci un film din ele.</p><div id="assets"></div>
 </section>
 <section id="t-new">
   <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip pentru Descarcă.</p>
@@ -156,6 +156,15 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <div class="sheet" id="tsheet" hidden><div class="box" style="max-height:85vh;overflow:auto"><b>Textele de pe clip</b>
 <span class="mut">Scrie ce vrei să apară. Gol = fără text pe bucata aceea. Montajul rămâne același.</span>
 <div id="tsbody"></div><button class="btn" id="tsGo">Refă clipul cu textele mele</button><button class="btn sec" id="tsNo">Anulează</button></div></div>
+<div id="selbar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:20;display:flex;gap:8px">
+<button class="btn" id="selgo" style="flex:3">Fă film din cele bifate</button><button class="btn sec" id="selclr" style="flex:1">Anulează</button></div>
+<div class="sheet" id="fsheet" hidden><div class="box" style="max-height:88vh;overflow:auto"><b id="fstitle">Film din materialele bifate</b>
+<span class="mut">Regizorul pune momentele în ordinea reală, cu tranziții, slow-motion și zoom pe ce contează.</span>
+<label>Câte variante</label><div class="opts" id="fscnt"></div>
+<label>Lungimea filmului (secunde)</label><div class="opts" id="fsdur"></div>
+<div id="fs-pref"></div>
+<label for="fstext">Ce vrei să scoată în evidență (opțional, poți dicta)</label><textarea id="fstext" placeholder="ex: accent pe luptă și pe momentul în care apare peștele, final cu captura"></textarea>
+<button class="btn" id="fsGo">Generează</button><button class="btn sec" id="fsNo">Anulează</button></div></div>
 <dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video><img id="di" alt="" hidden style="max-width:96vw;max-height:80vh;display:block"></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
@@ -194,7 +203,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t)
 $('#gear').onclick=()=>go('t-set');
 history.replaceState({t:'t-up',root:true},'');history.pushState({t:'t-up'},'');
 function closeVid(){$('#dv').pause();if($('#dlg').open)$('#dlg').close()}
-function closeSheet(){if(!$('#tsheet').hidden){$('#tsheet').hidden=true;return true}
+function closeSheet(){if(!$('#fsheet').hidden){$('#fsheet').hidden=true;return true}
+  if(!$('#tsheet').hidden){$('#tsheet').hidden=true;return true}
   if(!$('#rsheet').hidden){$('#rsheet').hidden=true;return true}
   if(!$('#sheet').hidden){$('#sheet').hidden=true;disarm();return true}return false}
 window.addEventListener('popstate',e=>{
@@ -252,6 +262,18 @@ function wire(root){
     b.disabled=true;const r=await j(`/api/clips/${id}/${a}`,{method:'POST'});
     if(a==='approve'&&r.when)toast('Aprobat și programat: '+r.when.replace('T',' la '));load()})}
 let RCID=0;
+const SEL=new Set();
+function selUI(){$('#selbar').hidden=!SEL.size||!$('#t-up').classList.contains('on');$('#selgo').textContent=`Fă film din ${SEL.size} ${SEL.size===1?'material':'materiale'} bifate`}
+document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('sel')){const id=+e.target.dataset.id;e.target.checked?SEL.add(id):SEL.delete(id);selUI()}});
+$('#selclr').onclick=()=>{SEL.clear();document.querySelectorAll('.sel').forEach(c=>c.checked=false);selUI()};
+$('#selgo').onclick=()=>{chips($('#fscnt'),[['1','1'],['2','2'],['3','3'],['5','5']],'2');
+  chips($('#fsdur'),[['15-30','15-30'],['30-60','30-60'],['60-90','60-90'],['90-150','90-150 film lung']],SEL.size>2?'60-90':'30-60');
+  prefBox($('#fs-pref'));$('#fs-pref').querySelector('[data-g=frame]').previousElementSibling.hidden=true;$('#fs-pref').querySelector('[data-g=frame]').hidden=true;
+  $('#fstitle').textContent=`Film din ${SEL.size} materiale bifate`;$('#fsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')};
+$('#fsNo').onclick=()=>history.back();
+$('#fsGo').onclick=async()=>{const p=prefs($('#fs-pref'));const body={brand:B(),ids:[...SEL],count:+$('#fscnt').dataset.v,durata:$('#fsdur').dataset.v,style:p.style,look:p.look,text:$('#fstext').value};
+  history.back();await j('/api/films',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  toast(body.count+(body.count===1?' film se face':' variante se fac')+'. Apar în „Noi” (câteva minute fiecare).');$('#fstext').value='';$('#selclr').onclick()};
 let TCID=0;
 async function openTexts(id){TCID=id;const t=await j(`/api/clips/${id}/texts`);
   $('#tsbody').innerHTML=t.editable?`<label>Hook (primele secunde)</label><textarea id="tshook" style="min-height:60px">${esc(t.hook)}</textarea>`+
@@ -342,8 +364,10 @@ async function load(){
   [...nw,...gal].forEach(c=>CLIPS[c.id]=c);
   $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
   const on=id=>$('#'+id).classList.contains('on');
+  selUI();
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
     $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" style="display:flex;gap:12px;align-items:center">
+      ${x.status==='done'&&x.kind!=='phrase'?`<input type="checkbox" class="sel" data-id="${x.id}" ${SEL.has(x.id)?'checked':''} style="width:26px;height:26px;flex:0 0 26px;accent-color:#E9B949" aria-label="Bifează pentru film">`:'<span style="width:26px;flex:0 0 26px"></span>'}
       ${x.thumb?`<button class="ath" onclick="${x.kind==='photo'?`showImg('${x.url}')`:`play('${x.url}')`}" aria-label="Vezi materialul"><img src="${x.thumb}" alt="" loading="lazy">${x.kind==='video'?'<span>▶</span>':''}</button>`:`<div class="ath" style="display:flex;align-items:center;justify-content:center;font-size:28px">✍️</div>`}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
         <span class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.kind==='photo'?'Poză':x.kind==='phrase'?'Idee: '+esc(x.text):'Clip video'} · ${new Date(x.created+'Z').toLocaleDateString('ro-RO',{day:'numeric',month:'short'})}</span>

@@ -323,6 +323,20 @@ async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[Upl
     return {"batch": batch, "assets": ids}
 
 
+@app.post("/api/films", dependencies=[Depends(auth)])
+async def films_from_selected(request: Request):
+    """Film (sau mai multe variante) din materialele bifate."""
+    b = await request.json()
+    ids = [int(x) for x in b.get("ids", [])][:30]
+    if not ids:
+        raise HTTPException(400, "Bifează măcar un material.")
+    p = _prefs(b.get("style", "auto"), "auto", b.get("look", "auto"))
+    dur = b.get("durata", "30-60") if b.get("durata") in ("15-30", "30-60", "60-90", "90-150") else "30-60"
+    jobs.work.put(("selected", b.get("brand", "caviar"), ids, max(1, min(5, int(b.get("count", 2)))), dur,
+                   str(b.get("text", ""))[:600], p["style"], p["look"]))
+    return {"ok": True}
+
+
 @app.post("/api/assets/{aid}/remake", dependencies=[Depends(auth)])
 def remake(aid: int, count: int = Form(3), style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto")):
     """Reface clipuri din materialul încărcat (chiar dacă cele vechi au fost șterse)."""

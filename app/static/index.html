@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B1A2E">
-<title>Agenția</title>
+<title>Agent Caviar</title>
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/icons/favicon.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Agenția">
+<meta name="apple-mobile-web-app-title" content="Agent Caviar">
 <style>
 :root{--bg:#0B1A2E;--card:#13263F;--line:#22395A;--txt:#F3F5F8;--mut:#A9B6C8;--acc:#E9B949;--ok:#34D399;--bad:#F87171}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
@@ -38,7 +38,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </style>
 </head>
 <body>
-<header><h1>Agenția TikTok</h1><select id="brand" aria-label="Brand" style="width:auto"></select></header>
+<header><h1>Agent Caviar</h1><select id="brand" aria-label="Brand" style="width:auto"></select></header>
 <main>
 <section id="t-up" class="on">
   <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul le taie, pune hook, subtitrări, muzică și face mai multe variante pentru TikTok</span></label>
@@ -79,9 +79,20 @@ const FMT={teaser:'Teaser',moment:'Moment-cheie',poveste:'Poveste','poveste-mult
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function j(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json()}
 function fd(o){const f=new FormData();for(const k in o)f.append(k,o[k]);return f}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');load()});
-function play(u){$('#dv').src=u;$('#dlg').showModal();$('#dv').play()}
-$('#dlg').onclick=e=>{if(e.target.id==='dlg'){$('#dv').pause();$('#dlg').close()}};
+// Navigare cu „Înapoi” (swipe) în interiorul aplicației, nu ieșire din ea
+function show(t){document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));document.querySelector(`nav button[data-t="${t}"]`).classList.add('on');$('#'+t).classList.add('on');window.scrollTo(0,0);load()}
+function go(t){if(t===(history.state&&history.state.t))return;history.pushState({t},'');show(t)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+history.replaceState({t:'t-up',root:true},'');history.pushState({t:'t-up'},'');
+function closeVid(){$('#dv').pause();if($('#dlg').open)$('#dlg').close()}
+window.addEventListener('popstate',e=>{
+  if($('#dlg').open){closeVid();return}
+  const st=e.state||{t:'t-up'};
+  if(st.root){history.pushState({t:'t-up'},'');show('t-up');return} // la prima pagină rămâi în aplicație
+  show(st.t)});
+function play(u){$('#dv').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal();$('#dv').play()}
+$('#dlg').onclick=e=>{if(e.target.id==='dlg')history.back()};
+$('#dlg').addEventListener('cancel',e=>{e.preventDefault();history.back()});
 $('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
 $('#go').onclick=()=>{
   const f=new FormData();f.append('brand',B());f.append('phrase',$('#phrase').value);

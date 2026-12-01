@@ -307,6 +307,14 @@ async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[Upl
     return {"batch": batch, "assets": ids}
 
 
+@app.post("/api/assets/{aid}/remake", dependencies=[Depends(auth)])
+def remake(aid: int, count: int = Form(3), style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto")):
+    """Reface clipuri din materialul încărcat (chiar dacă cele vechi au fost șterse)."""
+    p = _prefs(style, frame, look)
+    jobs.work.put(("remake", aid, max(1, min(10, count)), p["style"], p["frame"], p["look"]))
+    return {"ok": True}
+
+
 @app.get("/api/assets", dependencies=[Depends(auth)])
 def assets(brand: str):
     with session() as s:
@@ -391,11 +399,11 @@ def clip_action(cid: int, action: str, style: str = Form("auto"), frame: str = F
 
 
 @app.post("/api/request", dependencies=[Depends(auth)])
-def ask_agent(brand: str = Form(...), text: str = Form(...)):
-    """„Cere agentului”: ce vrei din toată galeria, scris sau dictat."""
+def ask_agent(brand: str = Form(...), text: str = Form(...), count: int = Form(0)):
+    """„Cere agentului”: ce vrei din toată galeria, scris sau dictat (ex. „generează 5 videoclipuri cu...”)."""
     if not text.strip():
         raise HTTPException(400)
-    jobs.work.put(("film", brand, text.strip()[:600]))
+    jobs.work.put(("film", brand, text.strip()[:600], count))
     return {"ok": True}
 
 

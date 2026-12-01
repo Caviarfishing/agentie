@@ -192,6 +192,78 @@ def library_summary(brand_key: str, ids: list[int] | None = None, limit: int = 6
     return lib, sources
 
 
+VARIETY = ["cinematic", "actiune", "emotional", "viral", "comedy", "documentar"]
+
+
+def remake_asset(asset_id: int, count: int = 3, style: str = "auto", frame: str = "auto", look: str = "auto") -> None:
+    """Reface clipuri noi din același material încărcat (chiar dacă le-ai șters pe cele vechi).
+    Fiecare are alt hook, altă tăietură și, pe „auto”, alt stil, ca să ai de unde alege."""
+    with session() as s:
+        a = s.get(Asset, asset_id)
+    if not a:
+        return
+    b = get_brand(a.brand)
+    count = max(1, min(10, int(count)))
+    rnd = random.Random()
+    if a.kind == "video" and a.analysis:
+        d = json.loads(a.analysis)
+        ideas = brain.video_ideas(b, a.path, d["an"], d.get("transcript", ""), avoid=recent_hooks(a.brand))
+        hooks = ideas["hooks"] or brain._fallback_hooks(b)
+        fmts = (["regizor"] if ideas.get("plan") else []) + ["teaser", "moment", "poveste"]
+        styles = VARIETY[:]
+        rnd.shuffle(styles)
+        for i in range(count):
+            seed = rnd.randint(1, 10 ** 6)
+            st = style if style != "auto" else (styles[i % len(styles)] if i else "auto")
+            try:
+                r = video_variant(fmts[i % len(fmts)], b, a.id, a.path, d["an"], hooks[i % len(hooks)], seed=seed,
+                                  style=st, frame=frame, look=look, plan=ideas.get("plan"))
+                _save_clips(a.brand, a.id, [r], ideas)
+            except Exception:
+                log.error(traceback.format_exc())
+    elif a.kind == "photo":
+        with session() as s:
+            photos = [p.path for p in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "photo")).all()]
+        for i in range(count):
+            ideas = brain.photo_ideas(b, photos, avoid=recent_hooks(a.brand))
+            seed = rnd.randint(1, 10 ** 6)
+            r = photo_variant(b, f"{a.brand}_{a.batch}_poze_{seed}", photos, ideas["hooks"][0], ideas.get("lines"), seed=seed,
+                              style=style if style != "auto" else VARIETY[i % len(VARIETY)], frame=frame, look=look)
+            _save_clips(a.brand, a.id, [r], ideas)
+    elif a.kind == "phrase":
+        for i in range(count):
+            sc = brain.phrase_script(b, a.text, avoid=recent_hooks(a.brand))
+            seed = rnd.randint(1, 10 ** 6)
+            r = slides_variant(b, f"{a.brand}_{a.id}_fraza_{seed}", library(a.brand), sc["hook"], sc["slides"], "fraza", seed=seed)
+            _save_clips(a.brand, a.id, [r], sc)
+
+
+def make_films(brand_key: str, request: str = "", count: int = 1) -> str:
+    """„Generează 5 videoclipuri”: face atâtea filme câte ceri, fiecare cu altă idee."""
+    import re as _re
+    m = _re.search(r"\b(\d{1,2})\b", request or "")
+    words = {"un": 1, "unul": 1, "doua": 2, "două": 2, "trei": 3, "patru": 4, "cinci": 5, "sase": 6, "șase": 6,
+             "sapte": 7, "șapte": 7, "opt": 8, "noua": 9, "nouă": 9, "zece": 10}
+    if count <= 1:
+        if m:
+            count = int(m.group(1))
+        else:
+            for w, n in words.items():
+                if _re.search(rf"\b{w}\s+(clip|video|filme|filmulețe|postări)", (request or "").lower()):
+                    count = n
+                    break
+    count = max(1, min(10, count))
+    last = ""
+    for i in range(count):
+        try:
+            last = make_film(brand_key, request, seed=random.randint(1, 10 ** 6),
+                             style="auto" if i == 0 else VARIETY[i % len(VARIETY)])
+        except Exception as e:
+            log.error(traceback.format_exc())
+            last = str(e)
+    return f"{count} clipuri: {last}"[:200]
+
+
 def make_film(brand_key: str, request: str = "", ids: list[int] | None = None, seed: int = 0,
               style: str = "auto", look: str = "auto") -> str:
     """Un singur film din mai multe clipuri, gândit de regizorul AI (din cererea ta sau dintr-o ieșire)."""

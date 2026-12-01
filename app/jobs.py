@@ -38,8 +38,11 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "remake":
+                pipeline.remake_asset(*args)
+                notify("Clipuri noi gata", "Le găsești în fila Noi.")
             elif kind == "film":
-                why = pipeline.make_film(*args)
+                why = pipeline.make_films(*args)
                 notify("Clipul cerut e gata", (why or "Îl găsești în fila Noi.")[:200])
             elif kind == "recap":
                 pipeline.make_recap(*args)

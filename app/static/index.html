@@ -63,6 +63,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <div class="card" style="margin-top:0"><b style="font-size:17px">Cere agentului</b>
     <p class="mut" style="margin:4px 0 8px">Scrie sau dictează (🎤 de pe tastatură) ce vrei din toată galeria. Ex: „un clip cu toate capturile de noapte”, „film din ieșirea de sâmbătă, cu accent pe luptă”.</p>
     <textarea id="ask" placeholder="Ce clip vrei?"></textarea>
+    <label>Câte clipuri</label><div class="opts" id="askn"></div>
     <button class="btn" id="askgo" style="width:100%;margin-top:8px">Trimite cererea</button></div>
   <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul face montaj profesional: slow-motion, tranziții, zoom, culori, subtitrări</span></label>
   <input id="files" type="file" accept="video/*,image/*" multiple hidden>
@@ -79,7 +80,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
     <label for="rtitle">Titlul de final</label><input id="rtitle" placeholder="ex: VARA 2026 (gol = îl alege agentul)">
     <label>Din ce perioadă</label><div class="opts" id="rdays"></div>
     <button class="btn" id="rgo" style="width:100%">Fă colajul</button></div>
-  <h2>În lucru</h2><div id="assets"></div>
+  <h2>Materialele tale</h2><p class="mut" style="margin-top:-4px">Din oricare poți face oricând clipuri noi, chiar dacă le-ai șters pe cele vechi.</p><div id="assets"></div>
 </section>
 <section id="t-new">
   <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip pentru Descarcă.</p>
@@ -148,6 +149,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <div class="sheet" id="sheet" hidden><div class="box"><div class="mut" id="sheetT"></div>
 <a class="btn" id="sDown" download>Descarcă clipul</a><button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Anulează</button></div></div>
 <div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
+<div id="rs-cnt-w" hidden><label>Câte clipuri noi</label><div class="opts" id="rs-cnt"></div></div>
 <div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
 <dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video></dialog>
 <nav>
@@ -242,10 +244,16 @@ function wire(root){
     b.disabled=true;const r=await j(`/api/clips/${id}/${a}`,{method:'POST'});
     if(a==='approve'&&r.when)toast('Aprobat și programat: '+r.when.replace('T',' la '));load()})}
 let RCID=0;
-function openRegen(id){RCID=id;prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
+let RMODE='clip';
+function openRemake(aid){RMODE='asset';RCID=aid;$('#rs-cnt-w').hidden=false;chips($('#rs-cnt'),[['1','1'],['3','3'],['5','5'],['10','10']],'3');
+  prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')}
+function openRegen(id){RMODE='clip';$('#rs-cnt-w').hidden=true;RCID=id;prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
 $('#rsNo').onclick=()=>history.back();$('#rsheet').onclick=e=>{if(e.target.id==='rsheet')history.back()};
-$('#rsGo').onclick=async()=>{const p=prefs($('#rs-pref'));history.back();await j(`/api/clips/${RCID}/regen`,{method:'POST',body:fd(p)});toast('Se reface. Durează câteva minute.');load()};
+$('#rsGo').onclick=async()=>{const p=prefs($('#rs-pref'));history.back();
+  if(RMODE==='asset'){p.count=$('#rs-cnt').dataset.v;await j(`/api/assets/${RCID}/remake`,{method:'POST',body:fd(p)});toast(p.count+' clipuri noi se fac. Apar în „Noi”.')}
+  else{await j(`/api/clips/${RCID}/regen`,{method:'POST',body:fd(p)});toast('Se reface. Durează câteva minute.')}load()};
 prefBox($('#up-pref'),()=>{const p=prefs($('#up-pref'));const n=[STY,FRM,LK].map((L,i)=>Object.fromEntries(L)[Object.values(p)[i]]).filter(x=>x!=='Automat');$('#upsum').textContent=n.join(' · ')||'Automat'});
+chips($('#askn'),[['auto','cât scriu'],['1','1'],['3','3'],['5','5'],['10','10']],'auto');
 chips($('#rdays'),[['30','Ultima lună'],['90','Ultimele 3 luni'],['365','Tot anul']],'90');
 $('#rgo').onclick=async()=>{const b=$('#rgo');b.disabled=true;await j('/api/recap',{method:'POST',body:fd({brand:B(),title:$('#rtitle').value,days:$('#rdays').dataset.v})});
   b.disabled=false;$('#rtitle').value='';toast('Colajul se face. Îl găsești în „Noi” în câteva minute.')};
@@ -288,7 +296,7 @@ function prefsUI(p){$('#pstyle').value=p.stilul_meu||'';chips($('#pdur'),[['10-1
     toast('Se încarcă…');prefsUI(await j('/api/music',{method:'POST',body:f}));toast('Muzică adăugată.')})}
 $('#psave').onclick=async()=>{prefsUI(await j('/api/prefs',{method:'POST',body:fd({stilul_meu:$('#pstyle').value,durata:$('#pdur').dataset.v})}));toast('Stilul tău e salvat. Regizorul îl folosește de acum.')};
 $('#askgo').onclick=async()=>{const t=$('#ask').value.trim();if(!t)return;const b=$('#askgo');b.disabled=true;
-  try{await j('/api/request',{method:'POST',body:fd({brand:B(),text:t})});$('#ask').value='';toast('Am primit cererea. Clipul apare în „Noi” în câteva minute.')}finally{b.disabled=false}};
+  try{await j('/api/request',{method:'POST',body:fd({brand:B(),text:t,count:$('#askn').dataset.v==='auto'?0:$('#askn').dataset.v})});$('#ask').value='';toast('Am primit cererea. Clipul apare în „Noi” în câteva minute.')}finally{b.disabled=false}};
 function keysUI(s){$('#ttst').innerHTML=s.tiktok_user?'✅ Conectat: <b>'+esc(s.tiktok_user)+'</b>':(s.has_tt_app?'Cheile sunt puse. Apasă „Conectează contul TikTok”.':'Neconectat. Pune întâi cheile aplicației TikTok.');
   $('#ttredir').textContent='Redirect URI pentru TikTok: '+s.tiktok_redirect;
   $('#aist').innerHTML=s.has_ai?'✅ Regizorul AI e activ: agentul vede scenele din clipuri.':'Inactiv: fără cheie, montajul folosește doar analiza de mișcare și sunet.'}
@@ -317,7 +325,7 @@ async function load(){
   $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
   const on=id=>$('#'+id).classList.contains('on');
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
-    $('#assets').innerHTML=a.length?a.slice(0,8).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
+    $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3;overflow:hidden;text-overflow:ellipsis">${x.kind==='photo'?'🖼️':x.kind==='phrase'?'✍️':'🎬'} ${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.status==='done'?`<button class="btn sec sm" style="flex:0 0 auto" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
     if(a.some(x=>x.status==='new'||x.status==='processing'))poll=setTimeout(load,8000)}
   if(on('t-new')){$('#newc').innerHTML=nw.map(c=>clipCard(c,'new')).join('')||'<p class="mut">Niciun clip nou. Încarcă materiale în prima filă.</p>';wire($('#newc'));
     if(nw.some(c=>c.status==='regenerare'))poll=setTimeout(load,10000)}

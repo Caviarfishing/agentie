@@ -265,11 +265,11 @@ def _mood_bed(tmp: str, mood: str, total: float) -> str:
 
 SFX = {
     "whoosh": ("anoisesrc=d=0.5:c=pink:a=0.5",
-               "highpass=f=400,lowpass=f=7000,afade=t=in:d=0.28:curve=exp,afade=t=out:st=0.28:d=0.22,volume=0.55"),
+               "highpass=f=600,lowpass=f=6000,afade=t=in:d=0.28:curve=exp,afade=t=out:st=0.28:d=0.22,volume=0.22"),
     "boing": ("sine=f=180:d=0.55", "vibrato=f=9:d=0.9,afade=t=out:st=0.15:d=0.4,volume=0.8"),
     "impact": ("sine=f=48:d=0.7", "afade=t=out:st=0.03:d=0.65,volume=3.0,alimiter"),
     "swish": ("anoisesrc=d=0.32:c=pink:a=0.6",
-              "highpass=f=1200,lowpass=f=9000,afade=t=in:d=0.12:curve=exp,afade=t=out:st=0.12:d=0.2,volume=0.35"),
+              "highpass=f=1500,lowpass=f=8000,afade=t=in:d=0.12:curve=exp,afade=t=out:st=0.12:d=0.2,volume=0.18"),
     "riser": ("aevalsrc='0.4*sin(2*PI*(200+900*t*t)*t)*t+0.15*random(0)*t':s=48000:d=1.4",
               "highpass=f=150,afade=t=in:d=1.2:curve=exp,volume=0.7"),
 }

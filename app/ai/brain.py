@@ -139,7 +139,9 @@ plus scorul de acțiune pe secunde și ce se aude. Uită-te atent la ce se înt�
    spectaculoase și scurte), frame (normal | macro = detaliu strâns | reactie = prim-plan pe om | larg = tot cadrul),
    text scurt pe ecran (max 6 cuvinte, opțional, doar unde ajută povestea).
    Bucăți între 0.8 și 6 secunde. Nu repeta aceeași secundă de două ori, în afară de flash-ul de la început.
-4. Alege stilul de montaj potrivit: cinematic | comedy | actiune | documentar | emotional | viral."""
+4. Alege stilul de montaj potrivit: cinematic | comedy | actiune | documentar | emotional | viral.
+5. Alege atmosfera sonoră (music): linistit (peisaj, apus, așteptare) | suspans (trasă, luptă) | epic (captura, final
+   puternic) | vesel (amuzant) | fara (când sunetul original e important, ex. vorbit)."""
 
 
 def _frames_at(path: str, times: list[float]) -> list[dict]:
@@ -162,11 +164,11 @@ def direct(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[s
     sc = an["score"]
     per_sec = [round(max(sc[int(t / step):int((t + 1) / step)] or [0]), 2) for t in range(int(d))]
     content = _frames_at(path, times) + [{"type": "text", "text": (
-        f"Durata clipului: {d:.1f} s. Acțiune pe secunde (0-1): {per_sec}\n"
+        f"{_prefs()}Durata clipului: {d:.1f} s. Acțiune pe secunde (0-1): {per_sec}\n"
         f"Ce se aude: {transcript[:1500] or '(fără vorbire)'}\n\n{DIRECTOR}\n\n{RULES}{_avoid(avoid)}{_angle()}\n"
         "Răspunde DOAR cu JSON: {\"scenes\": [{\"start\": 0, \"end\": 0, \"what\": \"...\"}], "
         "\"key_moments\": [{\"t\": 0, \"what\": \"...\", \"importance\": 1}], "
-        "\"plan\": {\"style\": \"...\", \"segments\": [{\"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\"}], "
+        "\"plan\": {\"style\": \"...\", \"music\": \"linistit|suspans|epic|vesel|fara\", \"segments\": [{\"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\"}], "
         "\"why\": \"de ce ai gândit montajul așa, o propoziție\"}, "
         "\"description\": \"ce se vede, pe scurt\", "
         "\"hooks\": [{\"text\": \"...\", \"style\": \"intrebare|curiozitate|afirmatie|numar|provocare\"} x5], "
@@ -175,6 +177,49 @@ def direct(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[s
     if r and r.get("plan", {}).get("segments") and r.get("hooks"):
         return r
     return None
+
+
+def _prefs() -> str:
+    """Stilul tău, scris o dată în Setări: regizorul ține cont de el la fiecare montaj."""
+    try:
+        from ..db import get_setting
+        p = get_setting("stilul_meu").strip()
+        L = get_setting("durata").strip()
+    except Exception:
+        return ""
+    out = ""
+    if p:
+        out += f"PREFERINȚELE PROPRIETARULUI CONTULUI (respectă-le): {p}\n"
+    if L:
+        out += f"Durata dorită a clipurilor: {L} secunde.\n"
+    return out
+
+
+MULTI = """Ești regizorul contului. Ai mai jos clipurile din galerie, fiecare cu id, durată, descriere, scene și
+momente-cheie (secundele sunt din clipul acela). Fă UN singur film TikTok din ele, ca un regizor de film scurt:
+alege cele mai bune momente din mai multe clipuri, așază-le ca poveste (început care oprește scroll-ul, tensiune,
+răsplată la final), pune în lumină ce contează (peștele, lupta, reacția, natura), cu ritm și variație.
+Pentru fiecare bucată: asset (id-ul clipului), start, end (secunde din clipul acela), speed (1 sau 0.5 doar pe momente
+spectaculoase scurte), frame (normal | macro | reactie | larg), text scurt opțional (max 6 cuvinte), transition
+(cut | fade | fadewhite | zoomin | smoothleft | dissolve). Bucăți de 0.6-5 secunde. Ultima bucată poate fi
+„freeze” (imagine înghețată pe captură) dacă ajută finalul."""
+
+
+def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: list[str] | None = None) -> dict | None:
+    """Regizor pe mai multe clipuri: din galerie (sau ce ceri tu) face un singur film."""
+    if not _client() or not library:
+        return None
+    lib = json.dumps(library, ensure_ascii=False)[:60000]
+    prompt = (f"{_prefs()}" + (f"CEREREA PROPRIETARULUI: „{request}”. Alege DOAR clipurile care se potrivesc cererii.\n" if request else "")
+              + f"GALERIA: {lib}\n\n{MULTI}\n\n{RULES}{_avoid(avoid)}{_angle()}\n"
+              "Dacă nimic din galerie nu se potrivește cererii, întoarce segments gol și explică în why.\n"
+              "JSON: {\"title\": \"titlu scurt pentru final, opțional\", \"style\": \"cinematic|comedy|actiune|documentar|emotional|viral\", "
+              "\"music\": \"linistit|suspans|epic|vesel|fara (atmosfera sonoră potrivită)\", "
+              "\"segments\": [{\"asset\": 0, \"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\", "
+              "\"transition\": \"cut\", \"freeze\": false}], \"hook\": {\"text\": \"...\", \"style\": \"...\"}, "
+              "\"caption\": \"...\", \"hashtags\": [\"#...\"], \"why\": \"o propoziție\"}")
+    r = _ask(_system(brand), prompt, max_tokens=3000)
+    return r if r and r.get("hook") else None
 
 
 def video_ideas(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict:

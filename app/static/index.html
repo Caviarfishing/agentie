@@ -60,6 +60,10 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <button class="icon" id="gear" aria-label="Setări"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <main>
 <section id="t-up" class="on">
+  <div class="card" style="margin-top:0"><b style="font-size:17px">Cere agentului</b>
+    <p class="mut" style="margin:4px 0 8px">Scrie sau dictează (🎤 de pe tastatură) ce vrei din toată galeria. Ex: „un clip cu toate capturile de noapte”, „film din ieșirea de sâmbătă, cu accent pe luptă”.</p>
+    <textarea id="ask" placeholder="Ce clip vrei?"></textarea>
+    <button class="btn" id="askgo" style="width:100%;margin-top:8px">Trimite cererea</button></div>
   <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul face montaj profesional: slow-motion, tranziții, zoom, culori, subtitrări</span></label>
   <input id="files" type="file" accept="video/*,image/*" multiple hidden>
   <div id="picked" class="mut" style="margin:8px 2px"></div>
@@ -119,6 +123,14 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <textarea id="stag" placeholder="#pescuit #crap #deltadunarii"></textarea>
   <div style="margin:12px 0"><button class="btn" id="ssave" style="width:100%">Salvează</button></div>
   <p class="mut" id="smsg"></p>
+  <h2>Stilul meu (regizorul ține cont mereu)</h2>
+  <div class="card"><label for="pstyle">Cum vrei să arate clipurile tale</label>
+    <textarea id="pstyle" style="min-height:110px" placeholder="ex: dinamice, cu accent pe pește și pe apă, slow-motion la momentul scoaterii, puțin text, final cu captura înghețată"></textarea>
+    <label>Durata clipurilor (secunde)</label><div class="opts" id="pdur"></div>
+    <button class="btn" id="psave" style="width:100%">Salvează stilul</button></div>
+  <h2>Muzica ta (opțional)</h2>
+  <div class="card"><p class="mut" style="margin-top:0">Fără muzică pusă de tine, agentul generează singur sunetul potrivit. Pune mp3-uri fără drepturi de autor pe categorii:</p>
+    <div id="mus"></div></div>
   <h2>TikTok</h2>
   <div class="card"><div id="ttst" class="mut">Neconectat.</div>
     <label for="ttk">Client key (din TikTok for Developers)</label><input id="ttk" autocomplete="off" placeholder="lasă gol dacă e deja pus">
@@ -158,7 +170,7 @@ function prefBox(root,cb){root.innerHTML='<label>Stil</label><div class="opts" d
   chips(root.querySelector('[data-g=style]'),STY,'auto',cb);chips(root.querySelector('[data-g=frame]'),FRM,'auto',cb);chips(root.querySelector('[data-g=look]'),LK,'auto',cb)}
 function prefs(root){const o={};root.querySelectorAll('[data-g]').forEach(g=>o[g.dataset.g]=g.dataset.v);return o}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
-const FMT={regizor:'Regizor AI (scene alese)',recap:'Colaj recap (trailer)',teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const FMT={regizor:'Regizor AI (scene alese)',film:'Film din mai multe clipuri',cerere:'Clip la cererea ta',recap:'Colaj recap (trailer)',teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
 const IC={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
  re:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
  del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
@@ -268,6 +280,15 @@ $('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd(
 $('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created?r.created+' postări propuse din galeria ta':'Nu sunt clipuri noi în Galerie pentru plan.');load()};
 $('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};
   $('#review').innerHTML=`<div class="card"><p>${esc(v.summary)}</p>${(v.do_more||[]).length?'<b>Mai mult:</b><ul>'+v.do_more.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.do_less||[]).length?'<b>Mai puțin:</b><ul>'+v.do_less.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.ideas||[]).length?'<b>Idei de filmat:</b><ul>'+v.ideas.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}</div>`};
+const MOODN={linistit:'Liniștit (peisaj, apus)',suspans:'Suspans (trasă, luptă)',epic:'Epic (captura, final)',vesel:'Vesel (amuzant)'};
+function prefsUI(p){$('#pstyle').value=p.stilul_meu||'';chips($('#pdur'),[['10-15','10-15'],['15-30','15-30'],['30-45','30-45'],['45-60','45-60']],p.durata);
+  $('#mus').innerHTML=Object.keys(MOODN).map(m=>`<label class="row" style="justify-content:space-between;align-items:center;margin:6px 0"><span>${MOODN[m]} · <b>${p.music[m]}</b> melodii</span>
+    <span class="btn sec sm" style="padding:8px 12px">Adaugă<input type="file" accept="audio/mpeg,audio/mp4,.mp3,.m4a" multiple hidden data-m="${m}"></span></label>`).join('');
+  $('#mus').querySelectorAll('input[data-m]').forEach(i=>i.onchange=async()=>{const f=new FormData();f.append('mood',i.dataset.m);for(const x of i.files)f.append('files',x);
+    toast('Se încarcă…');prefsUI(await j('/api/music',{method:'POST',body:f}));toast('Muzică adăugată.')})}
+$('#psave').onclick=async()=>{prefsUI(await j('/api/prefs',{method:'POST',body:fd({stilul_meu:$('#pstyle').value,durata:$('#pdur').dataset.v})}));toast('Stilul tău e salvat. Regizorul îl folosește de acum.')};
+$('#askgo').onclick=async()=>{const t=$('#ask').value.trim();if(!t)return;const b=$('#askgo');b.disabled=true;
+  try{await j('/api/request',{method:'POST',body:fd({brand:B(),text:t})});$('#ask').value='';toast('Am primit cererea. Clipul apare în „Noi” în câteva minute.')}finally{b.disabled=false}};
 function keysUI(s){$('#ttst').innerHTML=s.tiktok_user?'✅ Conectat: <b>'+esc(s.tiktok_user)+'</b>':(s.has_tt_app?'Cheile sunt puse. Apasă „Conectează contul TikTok”.':'Neconectat. Pune întâi cheile aplicației TikTok.');
   $('#ttredir').textContent='Redirect URI pentru TikTok: '+s.tiktok_redirect;
   $('#aist').innerHTML=s.has_ai?'✅ Regizorul AI e activ: agentul vede scenele din clipuri.':'Inactiv: fără cheie, montajul folosește doar analiza de mișcare și sunet.'}
@@ -304,7 +325,7 @@ async function load(){
     $('#tot').innerHTML=Object.entries(r.totals).map(([k,v])=>`<div class="card"><div class="mut">TikTok · ${v.posts} postări</div><div class="big">${v.views.toLocaleString('ro-RO')}</div><div class="mut">vizualizări · ${v.comments} comentarii · ${v.shares} distribuiri</div></div>`).join('')||'<p class="mut">Rezultatele apar după primele postări publicate.</p>';
     const K={fmt:'Format',hook:'Tip hook',hour:'Ora',dur:'Durată (s)'};
     if(r.best.length)$('#best').innerHTML=r.best.map(x=>`<div>${K[x.kind]} <b>${esc(FMT[x.value]||x.value)}</b> — scor ${x.score} (${x.n} postări)</div>`).join('')}
-  if(on('t-set')){const s=await j('/api/settings');$('#smen').value=s.mentions;$('#stag').value=s.hashtags;$('#smsg').textContent='';keysUI(s)}
+  if(on('t-set')){const s=await j('/api/settings');$('#smen').value=s.mentions;$('#stag').value=s.hashtags;$('#smsg').textContent='';keysUI(s);prefsUI(await j('/api/prefs'))}
 }
 (async()=>{const br=await j('/api/brands');$('#brand').innerHTML=Object.entries(br).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('');$('#brand').onchange=load;load()})();
 </script>

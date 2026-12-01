@@ -54,6 +54,7 @@ class Edit:
     hook_secs: float = 2.8
     subtitles: list = field(default_factory=list)   # [(t0, t1, text)] sau [(t0, t1, [(w0, w1, cuvânt), ...])]
     music: str = ""
+    mood: str = ""           # atmosfera sonoră: linistit | suspans | epic | vesel | fara ("" = fără)
     grade: bool = True
     look: str = "auto"       # auto | natural | cald | rece | vintage | albnegru | hdr
     letterbox: bool = False  # benzi negre de film (Cinematic)
@@ -217,11 +218,49 @@ def _ass(edit: Edit, tl, total: float, path: str):
     return hook_end, cs
 
 
+# ---- atmosfere sonore generate (când nu ai pus muzica ta pe categoria respectivă) ----
+MOODS = {
+    # pad calm (la minor) cu respirație lentă + apă/vânt foarte încet
+    "linistit": ("aevalsrc='(0.10*sin(2*PI*220*t)+0.07*sin(2*PI*261.63*t)+0.06*sin(2*PI*329.63*t)+0.05*sin(2*PI*110*t))"
+                 "*(0.65+0.35*sin(2*PI*0.08*t))':s=48000:d={d}",
+                 "lowpass=f=1800,aecho=0.8:0.85:60|120:0.35|0.25,volume=2.6"),
+    # dronă gravă cu bătăi + puls de inimă care se accelerează
+    "suspans": ("aevalsrc='0.22*sin(2*PI*55*t)+0.14*sin(2*PI*58.2*t)"
+                "+0.55*sin(2*PI*52*t)*exp(-28*mod(t,0.85-0.25*t/{d}))':s=48000:d={d}",
+                "lowpass=f=900,aecho=0.8:0.7:90:0.3"),
+    # tobe (kick la 120 bpm, cu cădere de ton) + bas
+    "epic": ("aevalsrc='0.9*sin(2*PI*(45+140*exp(-30*mod(t,0.5)))*mod(t,0.5))*exp(-7*mod(t,0.5))"
+             "+0.18*sin(2*PI*41.2*t)+0.10*sin(2*PI*82.4*t)*(0.5+0.5*sin(2*PI*0.25*t))':s=48000:d={d}",
+             "lowpass=f=2500,aecho=0.8:0.6:40:0.25"),
+    # arpegiu jucăuș (do major) cu atac scurt
+    "vesel": ("aevalsrc='0.28*sin(2*PI*261.63*pow(2,(4*eq(mod(floor(t*4),4),1)+7*eq(mod(floor(t*4),4),2)"
+              "+12*eq(mod(floor(t*4),4),3))/12)*t)*exp(-7*mod(t,0.25))+0.08*sin(2*PI*130.8*t)':s=48000:d={d}",
+              "lowpass=f=4000,aecho=0.8:0.5:30:0.2,volume=2.6"),
+}
+
+
+def _mood_bed(tmp: str, mood: str, total: float) -> str:
+    from ..config import MUSIC
+    own = list((MUSIC / mood).glob("*.mp3")) + list((MUSIC / mood).glob("*.m4a")) if (MUSIC / mood).exists() else []
+    if own:   # muzica ta pe categoria asta are prioritate
+        import random as _r
+        return str(_r.choice(own))
+    d = f"{total + 1:.2f}"
+    src, af = MOODS[mood]
+    p = os.path.join(tmp, f"mood_{mood}.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src.format(d=d), "-af",
+                    f"{af},afade=t=in:d=1.2,afade=t=out:st={max(0.1, total - 1.2):.2f}:d=1.2,"
+                    "aresample=48000,aformat=channel_layouts=stereo", p], check=True)
+    return p
+
+
 SFX = {
     "whoosh": ("anoisesrc=d=0.5:c=pink:a=0.5",
                "highpass=f=400,lowpass=f=7000,afade=t=in:d=0.28:curve=exp,afade=t=out:st=0.28:d=0.22,volume=0.55"),
     "boing": ("sine=f=180:d=0.55", "vibrato=f=9:d=0.9,afade=t=out:st=0.15:d=0.4,volume=0.8"),
     "impact": ("sine=f=48:d=0.7", "afade=t=out:st=0.03:d=0.65,volume=3.0,alimiter"),
+    "riser": ("aevalsrc='0.4*sin(2*PI*(200+900*t*t)*t)*t+0.15*random(0)*t':s=48000:d=1.4",
+              "highpass=f=150,afade=t=in:d=1.2:curve=exp,volume=0.7"),
 }
 
 
@@ -351,7 +390,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
     # ---- sunet: original + whoosh pe tranziții + muzică ----
     mix = [a]
     events = [(t, "whoosh") for t in whoosh_at] + list(edit.sfx)
-    for kind in ("whoosh", "boing", "impact"):
+    for kind in ("whoosh", "boing", "impact", "riser"):
         ts = [t for t, k in events if k == kind]
         if not ts:
             continue
@@ -361,9 +400,12 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
             ms = int(t * 1000)
             chains.append(f"[{kind}{j}]adelay={ms}|{ms}[{kind}d{j}]")
             mix.append(f"[{kind}d{j}]")
+    if not (edit.music and os.path.exists(edit.music)) and edit.mood in MOODS:
+        edit.music = _mood_bed(tmp, edit.mood, total)
     if edit.music and os.path.exists(edit.music):
         mi = add("-stream_loop", "-1", "-i", edit.music)
-        chains.append(f"[{mi}:a]volume=0.16,atrim=0:{total:.3f},aresample=48000,aformat=channel_layouts=stereo[mus]")
+        mv = 0.16 if not edit.mood else 0.32
+        chains.append(f"[{mi}:a]volume={mv},atrim=0:{total:.3f},aresample=48000,aformat=channel_layouts=stereo[mus]")
         mix.append("[mus]")
     chains.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,"
                   f"loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=out:st={total - 0.6:.2f}:d=0.6[aout]")

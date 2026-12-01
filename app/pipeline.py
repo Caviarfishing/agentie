@@ -11,7 +11,7 @@ from .ai import brain
 from .config import brand as get_brand
 from .db import Asset, Clip, session
 from .video.analyze import analyze, best_window
-from .video.editor import (VIDEO_FMTS, photo_variant, recap_variant, slides_variant, story_variant, video_variant,
+from .video.editor import (VIDEO_FMTS, multi_variant, photo_variant, recap_variant, slides_variant, story_variant, video_variant,
                            video_variants)
 from .video.transcribe import transcribe
 
@@ -95,6 +95,12 @@ def process_batch(brand_key: str, batch: str):
         data = [json.loads(v.analysis) for v in videos]
         hook = data[0]["ideas"]["hooks"][3 % len(data[0]["ideas"]["hooks"])]
         v0 = videos[0]
+        if brain.api_key():
+            try:
+                make_film(brand_key, "", [v.id for v in videos], style=v0.style, look=v0.look)
+                return
+            except Exception:
+                log.error(traceback.format_exc())
         r = story_variant(b, f"{brand_key}_{batch}_poveste", [(v.path, d["an"]) for v, d in zip(videos, data)], hook,
                           style=v0.style, frame=v0.frame, look=v0.look)
         _save_clips(brand_key, videos[0].id, [r], data[0]["ideas"])
@@ -160,6 +166,54 @@ def remove_clip(clip_id: int):
         else:
             s.delete(c)
         s.commit()
+
+
+def library_summary(brand_key: str, ids: list[int] | None = None, limit: int = 60) -> tuple[list[dict], dict]:
+    """Ce știe agentul despre fiecare clip din galerie (scene, momente-cheie), pentru regizorul pe mai multe clipuri."""
+    with session() as s:
+        q = select(Asset).where(Asset.brand == brand_key, Asset.kind == "video", Asset.status == "done")
+        if ids:
+            q = q.where(Asset.id.in_(ids))
+        rows = s.exec(q.order_by(Asset.id.desc()).limit(limit)).all()
+    lib, sources = [], {}
+    for a in rows:
+        try:
+            d = json.loads(a.analysis)
+        except (ValueError, TypeError):
+            continue
+        an, ideas = d.get("an", {}), d.get("ideas", {})
+        if not an:
+            continue
+        sources[a.id] = (a.path, an)
+        lib.append({"asset": a.id, "data": a.created.strftime("%Y-%m-%d"), "durata": round(an["duration"], 1),
+                    "descriere": ideas.get("description", ""), "scene": ideas.get("scenes", []),
+                    "momente": ideas.get("key_moments", []) or [{"t": an.get("best_t"), "what": "cea mai multă acțiune"}],
+                    "vorbit": d.get("transcript", "")[:300]})
+    return lib, sources
+
+
+def make_film(brand_key: str, request: str = "", ids: list[int] | None = None, seed: int = 0,
+              style: str = "auto", look: str = "auto") -> str:
+    """Un singur film din mai multe clipuri, gândit de regizorul AI (din cererea ta sau dintr-o ieșire)."""
+    b = get_brand(brand_key)
+    lib, sources = library_summary(brand_key, ids)
+    if not lib:
+        raise RuntimeError("Nu sunt clipuri procesate în galerie.")
+    plan = brain.direct_multi(b, lib, request, avoid=recent_hooks(brand_key))
+    if not plan:
+        if not brain.api_key():
+            # fără cheie AI: colaj automat din momentele cu cea mai multă acțiune
+            make_recap(brand_key, "", 365, list(sources), look=look, seed=seed)
+            return "fără regizor AI: am făcut un colaj automat"
+        raise RuntimeError("Regizorul nu a putut face planul.")
+    if not plan.get("segments"):
+        return plan.get("why") or "N-am găsit clipuri potrivite cererii."
+    seed = seed or random.randint(1, 10 ** 6)
+    r = multi_variant(b, f"{brand_key}_film_{seed}", sources, plan, seed=seed, style=style, look=look,
+                      fmt="cerere" if request else "film")
+    r["meta"] = {"assets": list(sources) if not ids else ids, "request": request, "why": plan.get("why", "")}
+    _save_clips(brand_key, next(iter(sources)), [r], {"caption": plan.get("caption", ""), "hashtags": plan.get("hashtags", [])})
+    return plan.get("why", "gata")
 
 
 RECAP_TITLES = ["VARA ASTA", "CE S-A ÎNTÂMPLAT", "DELTA, PE SCURT", "SEZONUL ĂSTA", "CAPTURILE ANULUI"]
@@ -255,6 +309,11 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
         elif c.fmt == "fraza" and a:
             ideas = brain.phrase_script(b, a.text, avoid=avoid)
             r = slides_variant(b, f"{c.brand}_{a.id}_fraza_{seed}", library(c.brand), ideas["hook"], ideas["slides"], "fraza", seed=seed)
+        elif c.fmt in ("film", "cerere"):
+            m = json.loads(c.meta or "{}")
+            make_film(c.brand, m.get("request", ""), m.get("assets"), seed=seed, style=style, look=look)
+            remove_clip(clip_id)
+            return
         elif c.fmt == "recap":
             m = json.loads(c.meta or "{}")
             make_recap(c.brand, m.get("title", ""), 90, m.get("assets"), look=look, seed=seed)

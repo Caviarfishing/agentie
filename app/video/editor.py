@@ -122,6 +122,7 @@ def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook
         if style == "auto" and (plan or {}).get("style") in STYLES:
             style = plan["style"]
         music = False
+        plan_mood = (plan or {}).get("music", "")
     elif fmt == "teaser":
         # momentul-cheie în slow-motion, flash, apoi povestea cu tăieturi dinamice
         head = _slowmo_hook(src, an)
@@ -144,7 +145,10 @@ def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook
         music = False
     if style == "auto":
         style = auto_style(fmt, an, rnd)
-    e = apply_style(_edit(brand, parts, hook, with_music=music), style, frame, look, rnd)
+    e0 = _edit(brand, parts, hook, with_music=music)
+    if fmt == "regizor" and plan_mood in ("linistit", "suspans", "epic", "vesel", "fara"):
+        e0.mood = plan_mood
+    e = apply_style(e0, style, frame, look, rnd)
     r = _finish(e, name, words_by_src)
     return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"], "style": style, "frame": frame, "look": e.look}
 
@@ -321,6 +325,18 @@ def apply_style(e: Edit, style: str, frame: str = "auto", look: str = "auto", rn
                 p.frame = frame
     if look != "auto":
         e.look = look
+    # sunetul: atmosfera potrivită stilului (regizorul AI o poate alege altfel) + riser înainte de slow-motion
+    if not e.mood:
+        e.mood = {"cinematic": "linistit", "emotional": "linistit", "documentar": "linistit",
+                  "actiune": "epic", "viral": "epic", "comedy": "vesel"}.get(style, "")
+        if style in ("cinematic", "actiune", "viral") and slow:
+            e.mood = "suspans"
+    tl, _ = timeline(P)
+    for k, p in enumerate(P):
+        if k and p.speed < 1.0:
+            e.sfx.append((max(0.0, tl[k][0] - 1.2), "riser"))
+            e.sfx.append((tl[k][0] + 0.05, "impact"))
+            break
     return e
 
 
@@ -376,6 +392,7 @@ def recap_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: d
     e = _edit(brand, parts, hook, with_music=True)
     e.music = e.music or _music_any()
     e.look = look if look != "auto" else rnd.choice(["hdr", "cald"])
+    e.mood = "epic"
     e.whoosh = False
     e.letterbox = True
     tl, total = timeline(parts)
@@ -387,3 +404,49 @@ def recap_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: d
     e.hook_secs = 1.8
     r = _finish(e, name, None)
     return {**r, "fmt": "recap", "hook": hook["text"], "hook_style": hook["style"], "style": "trailer"}
+
+
+# ================= REGIZOR PE MAI MULTE CLIPURI =================
+TRANS_OK = {"cut", "fade", "fadewhite", "zoomin", "smoothleft", "smoothright", "dissolve", "fadeblack", "slideup", "circleopen"}
+
+
+def multi_variant(brand: dict, name: str, sources: dict, plan: dict, seed: int = 0, style: str = "auto",
+                  look: str = "auto", fmt: str = "film") -> dict:
+    """sources: {asset_id: (cale, analiză)}. Planul vine de la regizorul AI."""
+    rnd = random.Random(seed)
+    parts: list[Part] = []
+    for k, sg in enumerate(plan.get("segments", [])[:24]):
+        try:
+            src, an = sources[int(sg["asset"])]
+            d = an["duration"]
+            a, b = max(0.0, float(sg["start"])), min(d - 0.05, float(sg["end"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b - a < 0.5:
+            continue
+        b = min(b, a + 5.0)
+        sp = 0.5 if float(sg.get("speed", 1) or 1) < 0.9 else 1.0
+        if sp < 1:
+            b = min(b, a + 2.2)
+        fr = sg.get("frame", "normal") if sg.get("frame") in ("normal", "macro", "reactie", "larg") else "normal"
+        tr = sg.get("transition", "auto")
+        parts.append(Part(src, a, b, speed=sp, frame=fr, text=str(sg.get("text", "") or "")[:40], push=0.05,
+                          zoom=1.1 if sp < 1 else 1.0, trans=("cut" if not parts else (tr if tr in TRANS_OK else "auto")),
+                          freeze=2.5 if sg.get("freeze") else 0.0, speed_audio=sp == 1.0))
+    if len(parts) < 2:
+        raise RuntimeError("Regizorul nu a găsit destule momente potrivite.")
+    hook = plan.get("hook") or {"text": "", "style": "curiozitate"}
+    e = _edit(brand, parts, hook, with_music=True)
+    if plan.get("music") in ("linistit", "suspans", "epic", "vesel", "fara"):
+        e.mood = plan["music"]
+    if style == "auto":
+        style = plan.get("style") if plan.get("style") in STYLES else "cinematic"
+    e = apply_style(e, style, "auto", look, rnd)
+    # apply_style poate schimba vitezele; păstrăm slow-motion-ul ales de regizor
+    if plan.get("title") and parts[-1].freeze:
+        tl, total = timeline(e.parts)
+        e.title, e.title_at, e.cta = plan["title"], total - parts[-1].freeze, ""
+        e.sfx.append((e.title_at, "impact"))
+    r = _finish(e, name, None)
+    return {**r, "fmt": fmt, "hook": hook.get("text", ""), "hook_style": hook.get("style", ""), "style": style,
+            "frame": "auto", "look": e.look}

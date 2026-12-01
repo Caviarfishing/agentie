@@ -377,6 +377,46 @@ def clip_action(cid: int, action: str, style: str = Form("auto"), frame: str = F
     return {"ok": True}
 
 
+@app.post("/api/request", dependencies=[Depends(auth)])
+def ask_agent(brand: str = Form(...), text: str = Form(...)):
+    """„Cere agentului”: ce vrei din toată galeria, scris sau dictat."""
+    if not text.strip():
+        raise HTTPException(400)
+    jobs.work.put(("film", brand, text.strip()[:600]))
+    return {"ok": True}
+
+
+@app.get("/api/prefs", dependencies=[Depends(auth)])
+def get_prefs():
+    from .config import MUSIC
+    music = {m: len(list((MUSIC / m).glob("*.*"))) if (MUSIC / m).exists() else 0
+             for m in ("linistit", "suspans", "epic", "vesel")}
+    return {"stilul_meu": get_setting("stilul_meu"), "durata": get_setting("durata") or "15-30", "music": music}
+
+
+@app.post("/api/prefs", dependencies=[Depends(auth)])
+def save_prefs(stilul_meu: str = Form(""), durata: str = Form("15-30")):
+    set_setting("stilul_meu", stilul_meu.strip()[:1500])
+    set_setting("durata", durata if durata in ("10-15", "15-30", "30-45", "45-60") else "15-30")
+    return get_prefs()
+
+
+@app.post("/api/music", dependencies=[Depends(auth)])
+async def upload_music(mood: str = Form(...), files: list[UploadFile] = File(default=[])):
+    from .config import MUSIC
+    if mood not in ("linistit", "suspans", "epic", "vesel"):
+        raise HTTPException(400)
+    d = MUSIC / mood
+    d.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        ext = Path(f.filename or "x.mp3").suffix.lower()
+        if ext not in (".mp3", ".m4a"):
+            continue
+        with (d / f"{uuid.uuid4().hex[:8]}{ext}").open("wb") as out:
+            shutil.copyfileobj(f.file, out)
+    return get_prefs()
+
+
 @app.post("/api/recap", dependencies=[Depends(auth)])
 def recap(brand: str = Form(...), title: str = Form(""), days: int = Form(90), look: str = Form("auto")):
     """Colaj recap tip trailer („ce s-a întâmplat vara asta”)."""

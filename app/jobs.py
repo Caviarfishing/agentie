@@ -38,6 +38,9 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "film":
+                why = pipeline.make_film(*args)
+                notify("Clipul cerut e gata", (why or "Îl găsești în fila Noi.")[:200])
             elif kind == "recap":
                 pipeline.make_recap(*args)
             elif kind == "post":

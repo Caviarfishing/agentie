@@ -191,7 +191,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </nav>
 <script>
 const $=s=>document.querySelector(s), B=()=>$('#brand').value;
-const ST={inbox:'trimis în TikTok-ul tău',pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
+const ST={manual:'trimis manual în TikTok',inbox:'trimis în TikTok-ul tău',pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
 const STY=[['auto','Automat'],['cinematic','Cinematic'],['comedy','Comedy'],['actiune','Acțiune'],['documentar','Documentar'],['emotional','Emoțional'],['viral','Viral rapid']];
 const FRM=[['auto','Automat'],['normal','Normal'],['macro','Macro (detaliu)'],['larg','Larg'],['reactie','Prim-plan'],['split','Ecran împărțit']];
 const LK=[['auto','Automat'],['natural','Natural'],['cald','Cald (apus)'],['rece','Rece'],['vintage','Vintage'],['albnegru','Alb-negru'],['hdr','HDR intens']];
@@ -426,8 +426,15 @@ function postCard(p){const open=p.status!=='published';return `<div class="card 
   <div class="row"><button class="btn sec sm" onclick="pubNow(${p.id})">🚀 Publică acum</button><button class="btn bad sm" onclick="delPost(this,${p.id})">✕ Anulează</button></div>`:''}
   ${p.status==='inbox'?`<div class="mut">Deschide TikTok: ai o notificare cu clipul. Copiază textul de mai jos, pune sunetul dorit și apasă Postează.</div><textarea readonly style="min-height:60px" onclick="this.select();navigator.clipboard&&navigator.clipboard.writeText(this.value);toast('Text copiat')">${esc(p.caption)}</textarea>`:''}
   ${p.error?`<div class="mut" style="color:var(--bad)">${p.error.includes('unaudited')?'TikTok nu permite încă postarea directă (aplicația nu e aprobată). Apasă „Publică acum”: clipul ajunge în TikTok-ul tău ca notificare.':esc(p.error)}</div>`:''}
-  ${open?`<a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
+  ${open?`<button class="btn sm" onclick="shareTT('${p.clip.url}',${p.id})">📲 Trimite în TikTok acum</button><a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
   </div></div>`}
+async function shareTT(url,pid){const cap=$('#c'+pid)?$('#c'+pid).value:'';
+  try{await navigator.clipboard.writeText(cap)}catch(e){}
+  toast('Pregătesc clipul… textul e copiat, îl lipești în TikTok.');
+  try{const b=await (await fetch(url)).blob();const f=new File([b],'caviar.mp4',{type:'video/mp4'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:cap});
+      await j('/api/posts/'+pid,{method:'POST',body:fd({action:'manual',caption:cap})});load();return}}catch(e){if(e.name==='AbortError')return}
+  location.href=url}
 function nowLocal(){const d=new Date(Date.now()+60000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
 async function pubNow(id){$('#w'+id).value=nowLocal();await act(id,'approve');toast('Pleacă în cel mult un minut (după ce e conectat TikTok).')}
 let poll=null;

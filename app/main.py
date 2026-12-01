@@ -879,6 +879,9 @@ def update_post(pid: int, action: str = Form(...), caption: str = Form(None), wh
             p.status = "rejected"
         elif action == "pending":
             p.status = "pending"
+        elif action == "manual":   # l-ai postat tu din TikTok (prin „Trimite în TikTok”)
+            p.status, p.error = "published", ""
+            p.remote_id = "manual"
         s.add(p)
         s.commit()
     return {"ok": True}

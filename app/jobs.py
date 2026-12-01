@@ -159,7 +159,7 @@ def refresh_metrics():
     since = datetime.utcnow() - timedelta(days=21)
     with session() as s:
         posts = s.exec(select(Post).where(Post.status == "published", Post.scheduled_at >= since, Post.remote_id != "")).all()
-        posts = [p for p in posts if not (p.remote_id or "").startswith("inbox:")]
+        posts = [p for p in posts if not (p.remote_id or "").startswith(("inbox:", "manual"))]
         groups = {}
         for p in posts:
             groups.setdefault((p.brand, p.platform), []).append(p)

@@ -1,13 +1,11 @@
 #cloud-config
-# Se lipeste la Hetzner, la "Cloud config", cand creezi serverul.
-# Inlocuiesti cele doua valori de mai jos (cheia GitHub si parola ta).
+# Se lipeste la Hetzner, la "Cloud config", cand creezi serverul. Schimbi doar parola.
 runcmd:
   - |
-    TOKEN="PUNE_AICI_CHEIA_GITHUB"
     PAROLA="PUNE_AICI_PAROLA_TA"
     curl -fsSL https://get.docker.com | sh
     IP=$(curl -s http://169.254.169.254/hetzner/v1/metadata/public-ipv4)
-    git clone "https://x-access-token:$TOKEN@github.com/Caviarfishing/agentie.git" /opt/agentie
+    git clone https://github.com/Caviarfishing/agentie.git /opt/agentie
     cd /opt/agentie
     cp .env.example .env
     sed -i "s|^APP_PASSWORD=.*|APP_PASSWORD=$PAROLA|; s|^DOMAIN=.*|DOMAIN=$IP.nip.io|; s|^PUBLIC_URL=.*|PUBLIC_URL=https://$IP.nip.io|" .env

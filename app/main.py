@@ -126,11 +126,27 @@ def setup_save(parola: str = Form(...)):
     return _logged(RedirectResponse("/", status_code=303))
 
 
+def _dedupe_posts():
+    """Curăță dublurile din calendar: pentru fiecare clip rămâne o singură postare nepublicată (cea mai nouă)."""
+    with session() as s:
+        rows = s.exec(select(Post).where(Post.status != "published").order_by(Post.id.desc())).all()
+        seen = set()
+        for p in rows:
+            if p.clip_id in seen:
+                s.delete(p)
+            seen.add(p.clip_id)
+        s.commit()
+
+
 @app.on_event("startup")
 def _start():
     if not (DATA / "instalat").exists():
         (DATA / "instalat").write_text(str(time.time()))
     init_db()
+    try:
+        _dedupe_posts()
+    except Exception:
+        pass
     jobs.start()
 
 
@@ -625,7 +641,12 @@ def new_post(clip_id: int = Form(...), text: str = Form(""), hashtags: str = For
         caption = "\n\n".join(x for x in (text.strip(), mentions.strip(), hashtags.strip()) if x)
         at = (datetime.fromisoformat(when).replace(tzinfo=TZ).astimezone(UTC).replace(tzinfo=None)
               if when else datetime.utcnow())
-        p = Post(brand=c.brand, clip_id=c.id, platform="tiktok", caption=caption[:2200], scheduled_at=at, status="approved")
+        # un clip = o singură postare în calendar: dacă era deja programat, se actualizează aceea
+        olds = s.exec(select(Post).where(Post.clip_id == c.id, Post.status != "published")).all()
+        p = olds[0] if olds else Post(brand=c.brand, clip_id=c.id, platform="tiktok")
+        for extra in olds[1:]:
+            s.delete(extra)
+        p.caption, p.scheduled_at, p.status, p.error = caption[:2200], at, "approved", ""
         s.add(p)
         s.commit()
     return {"ok": True, "now": not when}

@@ -375,8 +375,11 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
         open(os.environ["RENDER_DEBUG"], "w").write("\n".join(map(str, cmd)))
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
-        err = [l for l in r.stderr.strip().splitlines() if l.strip()][-6:]
-        raise RuntimeError("Montajul a eșuat (ffmpeg): " + " | ".join(err)[-900:])
+        lines = [l for l in r.stderr.strip().splitlines() if l.strip()]
+        import logging
+        logging.getLogger("render").error("ffmpeg stderr:\n%s", "\n".join(lines[:40]))
+        key = [l for l in lines if any(k in l for k in ("Error", "Invalid", "No such", "not found", "Unable", "failed", "Cannot"))]
+        raise RuntimeError("Montajul a eșuat (ffmpeg): " + " | ".join((key or lines)[:4])[:700])
     thumb = out.rsplit(".", 1)[0] + ".jpg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.9", "-i", out, "-frames:v", "1", "-q:v", "3", thumb], check=True)
     return {"path": out, "thumb": thumb, "duration": round(total, 2), "timeline": tl}

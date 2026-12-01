@@ -412,7 +412,7 @@ def queue_status():
     out = []
     if cur:
         out.append({"label": cur["label"], "running": True, "pct": round(PROGRESS.get("pct", 0)),
-                    "mins": round((time.time() - cur["started"]) / 60, 1)})
+                    "mins": round((time.time() - cur["started"]) / 60, 1), "asset": cur.get("asset"), "clip": cur.get("clip")})
     for j in q[:15]:
         extra = ""
         try:

@@ -107,7 +107,9 @@ def _worker():
         from .video import render as _rd
         _rd.PROGRESS.update(pct=0.0, stage="")
         CURRENT.clear()
-        CURRENT.update(id=jid, kind=kind, label=LABELS.get(kind, kind), started=_t.time())
+        CURRENT.update(id=jid, kind=kind, label=LABELS.get(kind, kind), started=_t.time(),
+                       asset=args[0] if kind in ("asset", "remake") and args else None,
+                       clip=args[0] if kind == "regen" and args else None)
         ok = True
         try:
             if kind == "asset":

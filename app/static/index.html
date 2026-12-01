@@ -50,6 +50,9 @@ nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
 .ath{position:relative;width:84px;height:112px;flex:0 0 84px;border-radius:12px;overflow:hidden;background:#000;border:0;padding:0}
 .ath img{width:100%;height:100%;object-fit:cover;display:block}.ath span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;text-shadow:0 2px 8px #000}
 [hidden]{display:none!important}
+.prog{position:absolute;inset:0;z-index:3;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.prog i{position:absolute;left:0;bottom:0;right:0;background:rgba(233,185,73,.35);transition:height .8s}
+.prog b{position:relative;font-size:26px;color:#fff;text-shadow:0 2px 10px #000}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
 .sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -453,7 +456,11 @@ async function loadQueue(){clearTimeout(qpoll);let q=[];try{q=await j('/api/queu
   $('#queue').innerHTML=q.length?`<div class="card" style="margin-top:0"><b>Agentul lucrează acum</b>`+q.map((x,i)=>`<div style="margin-top:10px">
     <div class="mut">${x.running?'⚙️':'⏳ '+(i)+'.'} ${esc(x.label)}${x.running?` · ${x.pct}% · ${x.mins} min`:' · în coadă'}</div>
     ${x.running?`<div class="bar" style="margin-top:6px"><i style="width:${Math.max(3,x.pct)}%"></i></div>`:''}</div>`).join('')+`</div>`:'';
-  if(q.length&&$('#t-new').classList.contains('on'))qpoll=setTimeout(loadQueue,4000)}
+  document.querySelectorAll('.prog').forEach(e=>e.remove());
+  const cur=q.find(x=>x.running);
+  if(cur){const el=cur.clip?document.querySelector(`.clip[data-cid="${cur.clip}"] .th`):cur.asset?document.querySelector(`[data-aid="${cur.asset}"] .ath`):null;
+    if(el){el.style.position='relative';el.insertAdjacentHTML('beforeend',`<div class="prog"><i style="height:${Math.max(4,cur.pct)}%"></i><b>${cur.pct}%</b></div>`)}}
+  if(q.length&&($('#t-new').classList.contains('on')||$('#t-up').classList.contains('on')||$('#t-gal').classList.contains('on')))qpoll=setTimeout(loadQueue,4000)}
 let poll=null;
 async function load(){
   const b=B();if(!b)return;clearTimeout(poll);
@@ -462,9 +469,9 @@ async function load(){
   $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
   const on=id=>$('#'+id).classList.contains('on');
   selUI();
-  if(on('t-new'))loadQueue();
+  setTimeout(loadQueue,300);
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
-    $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" style="display:flex;gap:12px;align-items:center">
+    $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" data-aid="${x.id}" style="display:flex;gap:12px;align-items:center">
       ${x.kind!=='phrase'&&x.status!=='error'?`<input type="checkbox" class="sel" data-id="${x.id}" ${SEL.has(x.id)?'checked':''} style="width:26px;height:26px;flex:0 0 26px;accent-color:#E9B949" aria-label="Bifează pentru film">`:'<span style="width:26px;flex:0 0 26px"></span>'}
       ${x.thumb?`<button class="ath" onclick="${x.kind==='photo'?`showImg('${x.url}')`:`play('${x.url}')`}" aria-label="Vezi materialul"><img src="${x.thumb}" alt="" loading="lazy">${x.kind==='video'?'<span>▶</span>':''}</button>`:`<div class="ath" style="display:flex;align-items:center;justify-content:center;font-size:28px">✍️</div>`}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">

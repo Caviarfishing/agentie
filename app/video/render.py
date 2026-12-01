@@ -176,7 +176,11 @@ def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
            "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", preset, "-crf", "21",
            "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
            "-t", f"{total:.3f}", out]
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
     thumb = out.rsplit(".", 1)[0] + ".jpg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.9", "-i", out, "-frames:v", "1", "-q:v", "3", thumb], check=True)
     return {"path": out, "thumb": thumb, "duration": round(total, 2), "timeline": [(a, b) for a, b, _ in timeline]}

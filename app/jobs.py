@@ -87,6 +87,28 @@ def refresh_metrics():
         s.commit()
 
 
+def cleanup(days: int = 14):
+    """Șterge fișierele vechi ca să nu se umple discul: clipurile deja postate sau respinse peste tot,
+    originalele lor și fișierele temporare de montaj. Statisticile rămân în baza de date."""
+    import shutil
+    from .config import TMP
+    from .db import Asset
+    limit = datetime.utcnow() - timedelta(days=days)
+    with session() as s:
+        for c in s.exec(select(Clip).where(Clip.created < limit)).all():
+            posts = s.exec(select(Post).where(Post.clip_id == c.id)).all()
+            if posts and all(p.status in ("published", "rejected", "failed") for p in posts):
+                for f in (c.path, c.thumb):
+                    if f and os.path.exists(f):
+                        os.remove(f)
+        for a in s.exec(select(Asset).where(Asset.created < limit, Asset.status == "done")).all():
+            clips = s.exec(select(Clip).where(Clip.asset_id == a.id)).all()
+            if a.path and os.path.exists(a.path) and clips and all(not os.path.exists(c.path) for c in clips):
+                os.remove(a.path)
+    for d in TMP.glob("render_*"):
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def nightly():
     for key in brands():
         try:
@@ -104,5 +126,6 @@ def start():
     sch.add_job(publish_due, "interval", minutes=1, max_instances=1, coalesce=True)
     sch.add_job(refresh_metrics, "interval", hours=6, max_instances=1, coalesce=True)
     sch.add_job(nightly, "cron", hour=PLAN_HOUR, minute=0)
+    sch.add_job(cleanup, "cron", hour=4, minute=30)
     sch.start()
     return sch

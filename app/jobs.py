@@ -64,8 +64,12 @@ def publish_due():
                 p.remote_id = networks.publish(p.brand, p.platform, clip.path, p.caption, clip.hook)
                 p.status = "published"
             except networks.NotConfigured:
-                p.status = "failed"
-                p.error = "Rețeaua nu e conectată: descarcă clipul și postează-l manual."
+                # rămâne programat: pleacă singur imediat ce conectezi TikTok
+                if p.error != "Așteaptă conectarea TikTok":
+                    p.error = "Așteaptă conectarea TikTok"
+                    s.add(p)
+                    s.commit()
+                continue
             except Exception as e:
                 p.status = "failed"
                 p.error = str(e)[:500]

@@ -220,6 +220,19 @@ def admin_status(tok: str):
             "log": list(LOGBUF)[-60:]}
 
 
+@app.get("/admin/{tok}/requeue_unpublished")
+def admin_requeue(tok: str):
+    """Postările căzute doar pentru că TikTok nu era conectat revin la „programat”."""
+    _admin(tok)
+    with session() as s:
+        rows = s.exec(select(Post).where(Post.status == "failed", Post.error.contains("nu e conectat"))).all()
+        for p in rows:
+            p.status, p.error = "approved", "Așteaptă conectarea TikTok"
+            s.add(p)
+        s.commit()
+    return {"requeued": len(rows)}
+
+
 @app.get("/admin/{tok}/retry_errors")
 def admin_retry(tok: str):
     """Reia montajul pentru fișierele cu eroare."""

@@ -7,6 +7,7 @@ services:
       - ./data:/data
     ports:
       - "8000:8000"
+    depends_on: [updater]   # așa, la prima actualizare, se înlocuiește și actualizatorul vechi
   # HTTPS automat (Instagram și Facebook cer adresă https pentru clipuri)
   caddy:
     image: caddy:2
@@ -30,6 +31,7 @@ services:
       - |
         apk add --no-cache git >/dev/null
         git config --global --add safe.directory '*'
+        docker compose -p agentie up -d --build --no-deps agentie caddy >> data/update.log 2>&1
         while true; do
           sh deploy/tick.sh
           sleep 20

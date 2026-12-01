@@ -520,7 +520,7 @@ def tiktok_connect():
         raise HTTPException(400, "Pune întâi Client key și Client secret în Setări.")
     state = secrets.token_urlsafe(16)
     set_setting("tt_oauth", f"{state}:")
-    q = urllib.parse.urlencode({"client_key": key, "scope": "user.info.basic,video.publish,video.upload,video.list",
+    q = urllib.parse.urlencode({"client_key": key, "scope": "user.info.basic,video.publish,video.upload",
                                 "response_type": "code", "redirect_uri": _tt_redirect(), "state": state})
     return RedirectResponse("https://www.tiktok.com/v2/auth/authorize/?" + q)
 

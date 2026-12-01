@@ -245,9 +245,11 @@ MOODS = {
 def _mood_bed(tmp: str, mood: str, total: float) -> str:
     from ..config import MUSIC
     own = list((MUSIC / mood).glob("*.mp3")) + list((MUSIC / mood).glob("*.m4a")) if (MUSIC / mood).exists() else []
-    if own:   # muzica ta pe categoria asta are prioritate
+    if own:   # muzica ta pe categoria asta
         import random as _r
         return str(_r.choice(own))
+    if os.environ.get("SYNTH_MUSIC") != "1":
+        return ""   # sunetele generate sunau a pocnituri: fără muzică reală, rămâne sunetul original
     d = f"{total + 1:.2f}"
     src, af = MOODS[mood]
     p = os.path.join(tmp, f"mood_{mood}.wav")
@@ -404,7 +406,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
             chains.append(f"[{kind}{j}]adelay={ms}|{ms}[{kind}d{j}]")
             mix.append(f"[{kind}d{j}]")
     if not (edit.music and os.path.exists(edit.music)) and edit.mood in MOODS:
-        edit.music = _mood_bed(tmp, edit.mood, total)
+        edit.music = _mood_bed(tmp, edit.mood, total)   # doar muzica ta, pe categoria potrivită
     if edit.music and os.path.exists(edit.music):
         mi = add("-stream_loop", "-1", "-i", edit.music)
         mv = 0.16 if not edit.mood else 0.32

@@ -328,7 +328,7 @@ def apply_style(e: Edit, style: str, frame: str = "auto", look: str = "auto", rn
         tl, _ = timeline(P)
         for k in range(1, len(P)):
             if P[k].trans == "fadewhite":
-                e.sfx.append((max(0.0, tl[k][0]), "impact"))
+                pass
     elif style == "documentar":
         e.look, e.text_style, e.whoosh = "natural", "doc", False
         for k, p in enumerate(P):
@@ -373,8 +373,6 @@ def apply_style(e: Edit, style: str, frame: str = "auto", look: str = "auto", rn
     tl, _ = timeline(P)
     for k, p in enumerate(P):
         if k and p.speed < 1.0:
-            e.sfx.append((max(0.0, tl[k][0] - 1.2), "riser"))
-            e.sfx.append((tl[k][0] + 0.05, "impact"))
             break
     return e
 
@@ -437,8 +435,7 @@ def recap_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: d
     e.title = title
     e.cta = ""
     e.title_at = total - 3.2
-    e.sfx = [(a, "impact") for (a, b), p in zip(tl[1:], parts[1:]) if p.trans == "fadewhite"][:8]
-    e.sfx.append((e.title_at, "impact"))
+    e.sfx = []
     e.hook_secs = 1.8
     r = _finish(e, name, None)
     return {**r, "fmt": "recap", "hook": hook["text"], "hook_style": hook["style"], "style": "trailer"}
@@ -487,7 +484,7 @@ def multi_variant(brand: dict, name: str, sources: dict, plan: dict, seed: int =
     if plan.get("title") and parts[-1].freeze:
         tl, total = timeline(e.parts)
         e.title, e.title_at, e.cta = plan["title"], total - parts[-1].freeze, ""
-        e.sfx.append((e.title_at, "impact"))
+        pass
     r = _finish(e, name, None)
     return {**r, "fmt": fmt, "hook": hook.get("text", ""), "hook_style": hook.get("style", ""), "style": style,
             "frame": "auto", "look": e.look}

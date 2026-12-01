@@ -1,5 +1,6 @@
 """Editorul automat: din materialele tale face mai multe variante, fiecare cu alt format și alt hook (ca agentul să învețe ce merge).
 Montaj de tip profesionist: slow-motion pe momentul-cheie, punch-in-uri alternate, mișcare de cameră, tranziții cu whoosh."""
+import logging
 import random
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from .render import TRANS_CYCLE, Edit, Part, _td, render, timeline
 from .transcribe import subs_for
 
 IMG = (".jpg", ".jpeg", ".png", ".webp")
+log = logging.getLogger(__name__)
 
 
 def _music(brand_key: str) -> str:
@@ -54,6 +56,20 @@ def _edit(brand, parts, hook, with_music=False):
 
 
 def _finish(e: Edit, name: str, words_by_src: dict | None) -> dict:
+    try:
+        return _finish_once(e, name, words_by_src)
+    except Exception as err:
+        log.warning("Montaj %s eșuat (%s), reîncerc în varianta simplă", name, str(err)[:300])
+    # plasă de siguranță: același montaj, fără efectele speciale
+    for p in e.parts:
+        p.frame, p.shake, p.freeze = "normal", False, 0.0
+        if p.trans not in ("cut", "fade", "fadewhite", "zoomin", "smoothleft", "smoothright", "slideup", "circleopen"):
+            p.trans = "fade"
+    e.sfx, e.letterbox, e.look, e.whoosh = [], False, "auto", False
+    return _finish_once(e, name, words_by_src)
+
+
+def _finish_once(e: Edit, name: str, words_by_src: dict | None) -> dict:
     tl, _ = timeline(e.parts)
     if words_by_src:
         subs = []
@@ -105,8 +121,17 @@ def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook
 def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, words=None,
                    style: str = "auto", frame: str = "auto", look: str = "auto") -> list[dict]:
     hooks = ideas["hooks"]
-    return [video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words, seed=i * 7 + 1,
-                          style=style, frame=frame, look=look) for i, f in enumerate(VIDEO_FMTS)]
+    out, errs = [], []
+    for i, f in enumerate(VIDEO_FMTS):   # o variantă care pică nu le strică pe celelalte
+        try:
+            out.append(video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words, seed=i * 7 + 1,
+                                     style=style, frame=frame, look=look))
+        except Exception as e:
+            log.error("Varianta %s a eșuat: %s", f, str(e)[:500])
+            errs.append(str(e))
+    if not out:
+        raise RuntimeError(errs[0] if errs else "Montajul a eșuat")
+    return out
 
 
 def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None, seed: int = 0,

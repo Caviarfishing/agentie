@@ -17,8 +17,7 @@ services:
     command: caddy reverse-proxy --from ${DOMAIN} --to agentie:8000
     volumes:
       - caddy:/data
-  # Actualizare automată: la 10 minute verifică GitHub și repornește aplicația cu versiunea nouă.
-  # Merge fără cron și fără acces la server (rulează în propriul container).
+  # Actualizare automată: la 20 de secunde verifică GitHub și aplică imediat versiunea nouă (deploy/tick.sh).
   updater:
     image: docker:cli
     restart: unless-stopped
@@ -32,13 +31,8 @@ services:
         apk add --no-cache git >/dev/null
         git config --global --add safe.directory '*'
         while true; do
-          sleep 600
-          git fetch -q origin main || continue
-          if [ "$$(git rev-parse HEAD)" != "$$(git rev-parse origin/main)" ]; then
-            git reset -q --hard origin/main
-            docker compose -p agentie up -d --build agentie caddy >> data/update.log 2>&1
-            echo "$$(date) actualizat la $$(git rev-parse --short HEAD)" >> data/update.log
-          fi
+          sh deploy/tick.sh
+          sleep 20
         done
 volumes:
   caddy:

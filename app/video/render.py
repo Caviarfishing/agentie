@@ -283,7 +283,7 @@ def _sfx(tmp: str, kind: str) -> str:
     return p
 
 
-def render(edit: Edit, out: str, preset: str = "faster") -> dict:
+def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
     tmp = tempfile.mkdtemp(prefix="render_", dir=str(TMP))
     orig = list(edit.parts)
     try:

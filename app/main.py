@@ -598,6 +598,17 @@ def update_post(pid: int, action: str = Form(...), caption: str = Form(None), wh
     return {"ok": True}
 
 
+@app.delete("/api/posts/{pid}", dependencies=[Depends(auth)])
+def delete_post(pid: int):
+    """Scoate postarea din calendar (clipul rămâne în Galerie). Cele publicate rămân, pentru statistici."""
+    with session() as s:
+        p = s.get(Post, pid)
+        if p and p.status != "published":
+            s.delete(p)
+            s.commit()
+    return {"ok": True}
+
+
 @app.post("/api/approve_all", dependencies=[Depends(auth)])
 def approve_all(brand: str = Form(...)):
     with session() as s:

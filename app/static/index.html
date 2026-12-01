@@ -296,6 +296,8 @@ $('#ttsave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:f
 $('#aisave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({anthropic_key:$('#aik').value})});$('#aik').value='';keysUI(r);toast(r.has_ai?'Regizorul AI e activ.':'Salvat.')};
 if(location.search.includes('tiktok=ok'))setTimeout(()=>toast('Contul TikTok e conectat.'),500);
 $('#ssave').onclick=async()=>{const r=await j('/api/settings',{method:'POST',body:fd({mentions:$('#smen').value,hashtags:$('#stag').value})});$('#smen').value=r.mentions;$('#stag').value=r.hashtags;$('#smsg').textContent='Salvat.'};
+async function delPost(b,id){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Apasă din nou ca să elimini';return}
+  await fetch('/api/posts/'+id,{method:'DELETE'});toast('Eliminat din calendar.');load()}
 async function act(id,action){await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:$('#c'+id).value,when:$('#w'+id).value})});load()}
 function postCard(p){const edit=p.status==='pending';return `<div class="card post">
   <video preload="none" poster="${p.clip.thumb}" src="${p.clip.url}" controls playsinline></video>
@@ -303,7 +305,8 @@ function postCard(p){const edit=p.status==='pending';return `<div class="card po
   <div class="mut">${p.when.slice(11)} · „${esc(p.clip.hook)}”${p.status==='published'?` · ${p.views} vizualizări · ${p.comments} comentarii`:''}</div>
   ${edit?`<input type="datetime-local" id="w${p.id}" value="${p.when}" aria-label="Ora postării"><textarea id="c${p.id}" aria-label="Text postare">${esc(p.caption)}</textarea>
   <div class="row"><button class="btn sm" onclick="act(${p.id},'approve')">Aprobă</button><button class="btn bad sm" onclick="act(${p.id},'reject')">Respinge</button></div>`:''}
-  ${p.status==='approved'?`<button class="btn bad sm" onclick="act(${p.id},'pending')">Oprește programarea</button>`:''}
+  ${p.status==='approved'?`<button class="btn sec sm" onclick="act(${p.id},'pending')">Oprește programarea</button>`:''}
+  ${p.status!=='published'?`<button class="btn bad sm" onclick="delPost(this,${p.id})">Elimină din calendar</button>`:''}
   ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div><a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
   </div></div>`}
 let poll=null;

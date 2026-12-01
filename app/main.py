@@ -168,6 +168,79 @@ def files(name: str):
     return FileResponse(p)
 
 
+# ---------- administrare (pentru Claude, cu cheie separată; parola ta rămâne doar a ta) ----------
+import collections
+import logging
+LOGBUF: "collections.deque[str]" = collections.deque(maxlen=300)
+
+
+class _Buf(logging.Handler):
+    def emit(self, rec):
+        try:
+            LOGBUF.append(f"{datetime.utcnow():%H:%M:%S} {rec.levelname} {rec.name}: {self.format(rec)[-1500:]}")
+        except Exception:
+            pass
+
+
+logging.getLogger().addHandler(_Buf())
+logging.getLogger().setLevel(logging.INFO)
+
+
+def _admin(tok: str):
+    f = Path(__file__).parent / "admin.sha256"
+    want = f.read_text().strip() if f.exists() else ""
+    if not want or not secrets.compare_digest(_h(tok), want):
+        raise HTTPException(404)
+
+
+@app.get("/admin/{tok}/status")
+def admin_status(tok: str):
+    _admin(tok)
+    import subprocess
+    with session() as s:
+        assets = s.exec(select(Asset).order_by(Asset.id.desc()).limit(40)).all()
+        clips = s.exec(select(Clip)).all()
+        posts = s.exec(select(Post).order_by(Post.id.desc()).limit(20)).all()
+    ver = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.split("\n")[0]
+    vf = Path(__file__).parent.parent / "VERSION"
+    commit = vf.read_text().strip() if vf.exists() else ""
+    cnt = defaultdict(int)
+    for c in clips:
+        cnt[c.status] += 1
+    return {"commit": commit, "ffmpeg": ver, "queue": jobs.work.qsize(), "clips": cnt,
+            "assets": [{"id": a.id, "kind": a.kind, "status": a.status, "style": a.style, "error": a.error[-700:]} for a in assets],
+            "posts": [{"id": p.id, "status": p.status, "when": p.scheduled_at.isoformat(), "error": p.error[-300:]} for p in posts],
+            "log": list(LOGBUF)[-60:]}
+
+
+@app.get("/admin/{tok}/retry_errors")
+def admin_retry(tok: str):
+    """Reia montajul pentru fișierele cu eroare."""
+    _admin(tok)
+    with session() as s:
+        rows = s.exec(select(Asset).where(Asset.status == "error")).all()
+        ids = [a.id for a in rows]
+        for a in rows:
+            a.status, a.error = "new", ""
+            s.add(a)
+        s.commit()
+    for i in ids:
+        jobs.work.put(("asset", i))
+    return {"retried": ids}
+
+
+@app.get("/admin/{tok}/clear_errors")
+def admin_clear(tok: str):
+    """Scoate din listă fișierele cu eroare (fără să șteargă clipurile bune)."""
+    _admin(tok)
+    with session() as s:
+        rows = s.exec(select(Asset).where(Asset.status == "error")).all()
+        for a in rows:
+            s.delete(a)
+        s.commit()
+    return {"cleared": len(rows)}
+
+
 @app.get("/api/brands", dependencies=[Depends(auth)])
 def api_brands():
     return {k: {"name": v["name"], "accent": v["accent"], "platforms": v["platforms"]} for k, v in brands().items()}

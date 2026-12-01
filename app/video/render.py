@@ -373,7 +373,10 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
            "-t", f"{total:.3f}", out]
     if os.environ.get("RENDER_DEBUG"):
         open(os.environ["RENDER_DEBUG"], "w").write("\n".join(map(str, cmd)))
-    subprocess.run(cmd, check=True)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        err = [l for l in r.stderr.strip().splitlines() if l.strip()][-6:]
+        raise RuntimeError("Montajul a eșuat (ffmpeg): " + " | ".join(err)[-900:])
     thumb = out.rsplit(".", 1)[0] + ".jpg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.9", "-i", out, "-frames:v", "1", "-q:v", "3", thumb], check=True)
     return {"path": out, "thumb": thumb, "duration": round(total, 2), "timeline": tl}

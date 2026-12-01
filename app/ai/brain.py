@@ -63,16 +63,53 @@ def _system(brand: dict) -> str:
             "Răspunzi DOAR cu JSON valid.")
 
 
-def _fallback_hooks(brand) -> list[dict]:
-    pool = {
-        "intrebare": ["Tu ai fi scos peștele ăsta?", "Ghicește cât trage", "Ce ai fi făcut în locul meu?"],
-        "curiozitate": ["Nu credeam că o să-l scot…", "Uită-te până la final", "Asta n-am mai văzut"],
-        "afirmatie": ["Așa arată o zi bună în Deltă", "Momentul pentru care pescuim"],
-        "numar": ["3 secunde care contează", "1 greșeală și l-ai pierdut"],
-        "provocare": ["Spune-mi că nu-ți tremură mâinile", "Doar pescarii adevărați înțeleg"],
-    }
+HOOK_POOL = {
+    "intrebare": ["Tu ai fi scos peștele ăsta?", "Ghicește cât trage", "Ce ai fi făcut în locul meu?", "Cât crezi că are?",
+                  "Ai rezista la o asemenea trasă?", "Tu pe ce momeală ai fi mers?", "Ai mai văzut așa ceva în Deltă?",
+                  "Mai ții minte prima ta captură mare?", "Cine câștigă: eu sau crapul?", "Ce oră crezi că era?"],
+    "curiozitate": ["Nu credeam că o să-l scot…", "Uită-te până la final", "Asta n-am mai văzut", "Stai să vezi ce iese din apă",
+                    "Nimeni nu se aștepta la asta", "Linia a plecat la 4 dimineața…", "N-am filmat niciodată așa ceva",
+                    "Ce s-a întâmplat după a fost incredibil", "Totul s-a schimbat în ultima secundă"],
+    "afirmatie": ["Așa arată o zi bună în Deltă", "Momentul pentru care pescuim", "Liniștea dinaintea trasei",
+                  "Delta nu iartă greșelile", "Pentru asta mă trezesc la 3 dimineața", "Răbdarea plătește mereu",
+                  "Aici se pescuiește altfel"],
+    "numar": ["3 secunde care contează", "1 greșeală și l-ai pierdut", "20 de minute de luptă", "2 nopți pentru o trasă",
+              "5 ore de așteptare, 10 secunde de adrenalină"],
+    "provocare": ["Spune-mi că nu-ți tremură mâinile", "Doar pescarii adevărați înțeleg", "Arată-i asta prietenului tău de pescuit",
+                  "Încearcă să nu zâmbești", "Dacă ai răbdare, uită-te până la capăt"],
+}
+ANGLES = ["suspans: nu dezvălui rezultatul", "umor ușor, autoironie de pescar", "poveste personală la persoana I",
+          "fapt surprinzător despre crapi sau Deltă", "provocare directă pentru privitor", "emoție: liniștea și natura Deltei",
+          "tensiune: lupta și riscul de a pierde peștele", "nostalgie: momentele sezonului", "mister: ce e pe fir?",
+          "mândrie: captura vieții"]
+
+
+def _angle() -> str:
+    """Unghi creativ ales la întâmplare: promptul și textul diferă la fiecare video."""
+    return f"\nUnghiul creativ de data asta: {random.choice(ANGLES)}. Formulări noi, nu clișee.\n"
+
+
+def _fallback_hooks(brand, avoid=None) -> list[dict]:
+    used = {h.lower() for h in (avoid or [])}
     styles = random.sample(HOOK_STYLES, 3)
-    return [{"text": random.choice(pool[s]), "style": s} for s in styles]
+    out = []
+    for st in styles:
+        fresh = [h for h in HOOK_POOL[st] if h.lower() not in used] or HOOK_POOL[st]
+        out.append({"text": random.choice(fresh), "style": st})
+    return out
+
+
+def recap_hook(brand: dict, title: str, avoid: list[str] | None = None) -> dict:
+    prompt = (f"Facem un colaj rapid, tip trailer de film, cu cele mai tari momente. Titlul de final: „{title}”.\n"
+              f"{RULES}{_avoid(avoid)}{_angle()}Scrie hook-ul de început (maxim 7 cuvinte) care te face să stai până la final.\n"
+              "JSON: {\"text\": \"...\", \"style\": \"curiozitate|intrebare|afirmatie|numar|provocare\"}")
+    r = _ask(_system(brand), prompt, max_tokens=200)
+    if r and r.get("text"):
+        return r
+    used = {h.lower() for h in (avoid or [])}
+    pool = [h for h in ["Ce s-a întâmplat sezonul ăsta 👇", "Tot sezonul în 20 de secunde", "Cele mai tari momente",
+                        "Așa a fost vara în Deltă", "N-o să uit sezonul ăsta"] if h.lower() not in used] or ["Cele mai tari momente"]
+    return {"text": random.choice(pool), "style": "curiozitate"}
 
 
 def _avoid(avoid) -> str:
@@ -83,14 +120,14 @@ def video_ideas(brand: dict, path: str, an: dict, transcript: str = "", avoid: l
     d = an["duration"]
     frames = _frames(path, [d * 0.1, an["best_t"], d * 0.5, d * 0.85])
     prompt = (f"Acestea sunt cadre dintr-un clip de {d:.0f} secunde (momentul-cheie e la {an['best_t']} s). "
-              f"Ce se aude în clip: {transcript[:1500] or '(fără vorbire)'}\n\n{RULES}{_avoid(avoid)}\n"
+              f"Ce se aude în clip: {transcript[:1500] or '(fără vorbire)'}\n\n{RULES}{_avoid(avoid)}{_angle()}"
               "Răspunde cu JSON: {\"description\": \"ce se vede, pe scurt\", "
               "\"hooks\": [{\"text\": \"...\", \"style\": \"intrebare|curiozitate|afirmatie|numar|provocare\"} x5, stiluri diferite], "
               "\"caption\": \"descriere pentru postare\", \"hashtags\": [\"#...\" x5-8]}")
     r = _ask(_system(brand), frames + [{"type": "text", "text": prompt}])
     if r and r.get("hooks"):
         return r
-    return {"description": "", "hooks": _fallback_hooks(brand),
+    return {"description": "", "hooks": _fallback_hooks(brand, avoid) + _fallback_hooks(brand, avoid),
             "caption": "Ce zici, merita? Scrie-ne în comentarii.", "hashtags": brand["hashtags"]}
 
 
@@ -102,14 +139,14 @@ def photo_ideas(brand: dict, photos: list[str], avoid: list[str] | None = None) 
         if jpg:
             imgs.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                      "data": base64.b64encode(jpg).decode()}})
-    prompt = (f"Din aceste {len(imgs)} poze facem un clip TikTok cu mișcare.\n{RULES}{_avoid(avoid)}\n"
+    prompt = (f"Din aceste {len(imgs)} poze facem un clip TikTok cu mișcare.\n{RULES}{_avoid(avoid)}{_angle()}"
               "JSON: {\"description\": \"...\", \"hooks\": [{\"text\": \"...\", \"style\": \"...\"} x3], "
               "\"lines\": [\"text scurt opțional pe fiecare poză, maxim 6 cuvinte, sau gol\"], "
               "\"caption\": \"...\", \"hashtags\": [\"#...\"]}")
     r = _ask(_system(brand), imgs + [{"type": "text", "text": prompt}])
     if r and r.get("hooks"):
         return r
-    return {"hooks": [{"text": "Ghicește cât are", "style": "intrebare"}], "lines": [],
+    return {"hooks": _fallback_hooks(brand, avoid), "lines": [],
             "caption": "Cât crezi că are? Scrie în comentarii.", "hashtags": brand["hashtags"]}
 
 
@@ -146,7 +183,7 @@ def post_text(brand: dict, clip_hook: str, fmt: str, description: str, transcrip
               f"Ce se vede: {description or '(necunoscut)'}\nCe se aude: {transcript[:800] or '(fără vorbire)'}\n"
               f"Hashtagurile preferate ale contului: {' '.join(my_hashtags) or '(niciunul)'}\n"
               f"Conturile pe care le poți menționa (DOAR din lista asta, sau niciunul): {' '.join(my_mentions) or '(niciunul)'}\n"
-              + (f"Varianta anterioară, pe care NU o repeta: {previous}\n" if previous else "") +
+              + (f"Texte folosite deja, pe care NU le repeta și nu le reformula: {previous}\n" if previous else "") + _angle() +
               "Scrie descrierea postării: 1-3 propoziții scurte, naturale, care continuă hook-ul (nu îl repetă), "
               "plus o întrebare la final care provoacă comentarii. Fără linkuri, fără aplicații, fără promisiuni false.\n"
               "Alege 5-8 hashtaguri: întâi din cele preferate potrivite clipului, apoi câteva specifice (română + engleză).\n"
@@ -160,8 +197,12 @@ def post_text(brand: dict, clip_hook: str, fmt: str, description: str, transcrip
         return r
     tags = list(dict.fromkeys(my_hashtags + brand["hashtags"]))[:8]
     import random as _r
-    q = _r.choice(["Ce ai fi făcut tu?", "Cât crezi că are?", "Ai prins vreodată așa ceva?", "Tu unde pescuiești la crap?"])
-    return {"text": f"{clip_hook} {q}".strip(), "hashtags": tags, "mentions": my_mentions[:2]}
+    q = _r.choice(["Ce ai fi făcut tu?", "Cât crezi că are?", "Ai prins vreodată așa ceva?", "Tu unde pescuiești la crap?",
+                   "Pe ce momeală ai fi mers?", "Cât ai fi rezistat?", "Scrie-mi recordul tău 👇", "Noapte sau zi pentru crap?",
+                   "Eliberezi sau păstrezi?", "Ce ai schimba la montura mea?"])
+    lead = _r.choice(["", "Delta nu dezamăgește. ", "Încă o zi pe apă. ", "Așa se termină răbdarea. ", "Momente care rămân. "])
+    _r.shuffle(tags)
+    return {"text": f"{lead}{q}".strip(), "hashtags": tags, "mentions": my_mentions[:2]}
 
 
 def platform_caption(brand: dict, base_caption: str, hashtags: list[str], platform: str) -> str:

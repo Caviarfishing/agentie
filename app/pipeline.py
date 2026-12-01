@@ -11,7 +11,8 @@ from .ai import brain
 from .config import brand as get_brand
 from .db import Asset, Clip, session
 from .video.analyze import analyze, best_window
-from .video.editor import VIDEO_FMTS, photo_variant, slides_variant, story_variant, video_variant, video_variants
+from .video.editor import (VIDEO_FMTS, photo_variant, recap_variant, slides_variant, story_variant, video_variant,
+                           video_variants)
 from .video.transcribe import transcribe
 
 log = logging.getLogger(__name__)
@@ -24,8 +25,16 @@ def _save_clips(brand_key: str, asset_id, results: list[dict], ideas: dict):
                 ideas = {**ideas, "caption": r["caption"]}
             s.add(Clip(brand=brand_key, asset_id=asset_id, path=r["path"], thumb=r["thumb"], duration=r["duration"],
                        hook=r["hook"], hook_style=r["hook_style"], fmt=r["fmt"],
+                       style=r.get("style", ""), frame=r.get("frame", "auto"), look=r.get("look", "auto"),
+                       meta=json.dumps(r.get("meta", {}), ensure_ascii=False) if r.get("meta") else "",
                        caption=ideas.get("caption", ""), hashtags=" ".join(ideas.get("hashtags", []))))
         s.commit()
+
+
+def recent_hooks(brand_key: str, n: int = 40) -> list[str]:
+    """Hook-urile deja folosite: agentul nu le mai repetă (text nou la fiecare video)."""
+    with session() as s:
+        return [c.hook for c in s.exec(select(Clip).where(Clip.brand == brand_key).order_by(Clip.id.desc()).limit(n)).all() if c.hook]
 
 
 def _set(asset_id, **kw):
@@ -47,8 +56,10 @@ def process_asset(asset_id: int):
             an = analyze(a.path)
             words = transcribe(a.path)
             transcript = " ".join(w[2] for w in words)
-            ideas = brain.video_ideas(b, a.path, an, transcript)
-            res = video_variants(b, a.id, a.path, an, ideas, words)
+            ideas = brain.video_ideas(b, a.path, an, transcript, avoid=recent_hooks(a.brand))
+            from .strategy.growth import pick_style
+            st = a.style if a.style != "auto" else pick_style(a.brand)
+            res = video_variants(b, a.id, a.path, an, ideas, words, style=st, frame=a.frame, look=a.look)
             _save_clips(a.brand, a.id, res, ideas)
             _set(asset_id, status="done", analysis=json.dumps({"an": an, "ideas": ideas, "transcript": transcript},
                                                               ensure_ascii=False))
@@ -75,14 +86,20 @@ def process_batch(brand_key: str, batch: str):
     photos = [a for a in items if a.kind == "photo"]
     videos = [a for a in items if a.kind == "video" and a.status == "done"]
     if photos:
-        ideas = brain.photo_ideas(b, [p.path for p in photos])
-        r = photo_variant(b, f"{brand_key}_{batch}_poze", [p.path for p in photos], ideas["hooks"][0], ideas.get("lines"))
+        p0 = photos[0]
+        ideas = brain.photo_ideas(b, [p.path for p in photos], avoid=recent_hooks(brand_key))
+        r = photo_variant(b, f"{brand_key}_{batch}_poze", [p.path for p in photos], ideas["hooks"][0], ideas.get("lines"),
+                          style=p0.style, frame=p0.frame, look=p0.look)
         _save_clips(brand_key, photos[0].id, [r], ideas)
     if len(videos) >= 2:
         data = [json.loads(v.analysis) for v in videos]
         hook = data[0]["ideas"]["hooks"][3 % len(data[0]["ideas"]["hooks"])]
-        r = story_variant(b, f"{brand_key}_{batch}_poveste", [(v.path, d["an"]) for v, d in zip(videos, data)], hook)
+        v0 = videos[0]
+        r = story_variant(b, f"{brand_key}_{batch}_poveste", [(v.path, d["an"]) for v, d in zip(videos, data)], hook,
+                          style=v0.style, frame=v0.frame, look=v0.look)
         _save_clips(brand_key, videos[0].id, [r], data[0]["ideas"])
+    if len(videos) >= 3 or (len(videos) >= 2 and photos):
+        make_recap(brand_key, "", 0, [v.id for v in videos] + [p.id for p in photos])
 
 
 def library(brand_key: str) -> list[tuple[str, float, float]]:
@@ -145,7 +162,64 @@ def remove_clip(clip_id: int):
         s.commit()
 
 
-def regenerate_clip(clip_id: int):
+RECAP_TITLES = ["VARA ASTA", "CE S-A ÎNTÂMPLAT", "DELTA, PE SCURT", "SEZONUL ĂSTA", "CAPTURILE ANULUI"]
+
+
+def make_recap(brand_key: str, title: str = "", days: int = 90, asset_ids: list[int] | None = None,
+               look: str = "auto", seed: int = 0) -> None:
+    """Colaj recap tip trailer din clipurile (și pozele) din ultimele `days` zile sau din materialele date."""
+    from datetime import datetime, timedelta
+    b = get_brand(brand_key)
+    with session() as s:
+        q = select(Asset).where(Asset.brand == brand_key, Asset.status == "done")
+        if asset_ids:
+            q = q.where(Asset.id.in_(asset_ids))
+        elif days:
+            q = q.where(Asset.created >= datetime.utcnow() - timedelta(days=days))
+        rows = s.exec(q.order_by(Asset.id.desc()).limit(40)).all()
+    vids = [a for a in rows if a.kind == "video" and a.analysis]
+    pics = [a.path for a in rows if a.kind == "photo"][:6]
+    if not vids:
+        raise RuntimeError("Pentru colaj ai nevoie de măcar un clip video procesat.")
+    seed = seed or random.randint(1, 10 ** 6)
+    rnd = random.Random(seed)
+    title = title or rnd.choice(RECAP_TITLES)
+    hook = brain.recap_hook(b, title, avoid=recent_hooks(brand_key))
+    items = [(v.path, json.loads(v.analysis)["an"]) for v in vids]
+    r = recap_variant(b, f"{brand_key}_recap_{seed}", items, hook, title, photos=pics, seed=seed, look=look)
+    r["meta"] = {"assets": [a.id for a in rows], "title": title}
+    _save_clips(brand_key, vids[0].id, [r], {"caption": "", "hashtags": []})
+
+
+def auto_post(clip_id: int, when: str = "") -> None:
+    """Aprobare dintr-un tap: textul (mereu altul), hashtagurile, mențiunile și ora se aleg singure."""
+    from datetime import datetime
+    from .db import Post, get_setting
+    from .strategy.growth import suggest_time
+    with session() as s:
+        c = s.get(Clip, clip_id)
+        a = s.get(Asset, c.asset_id) if c and c.asset_id else None
+        prev = [p.caption for p in s.exec(select(Post).where(Post.brand == c.brand).order_by(Post.id.desc()).limit(8)).all()] if c else []
+        if not c or s.exec(select(Post).where(Post.clip_id == clip_id, Post.status.in_(["pending", "approved"]))).first():
+            return
+    desc, tr = "", ""
+    if a and a.analysis:
+        try:
+            d = json.loads(a.analysis)
+            desc = (d.get("ideas") or {}).get("description", "")
+            tr = d.get("transcript", "")
+        except (ValueError, AttributeError):
+            pass
+    r = brain.post_text(get_brand(c.brand), c.hook, c.fmt, desc, tr, get_setting("mentions").split(),
+                        get_setting("hashtags").split(), "\n---\n".join(prev)[:1500])
+    caption = "\n\n".join(x for x in (r["text"].strip(), " ".join(r["mentions"]), " ".join(r["hashtags"])) if x)
+    at = suggest_time(c.brand, as_utc=True) if not when else datetime.fromisoformat(when)
+    with session() as s:
+        s.add(Post(brand=c.brand, clip_id=c.id, platform="tiktok", caption=caption[:2200], scheduled_at=at, status="approved"))
+        s.commit()
+
+
+def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look: str = "auto"):
     """Regenerează: altă variantă din același material (alt hook, alte tăieturi, tranziții, zoom-uri). Cea veche dispare."""
     with session() as s:
         c = s.get(Clip, clip_id)
@@ -154,13 +228,14 @@ def regenerate_clip(clip_id: int):
         return
     b = get_brand(c.brand)
     seed = random.randint(1, 10 ** 6)
-    avoid = [c.hook]
+    avoid = [c.hook] + recent_hooks(c.brand)
+    kw = {"style": style, "frame": frame, "look": look}
     try:
         if c.fmt in VIDEO_FMTS and a and a.analysis:
             d = json.loads(a.analysis)
             ideas = brain.video_ideas(b, a.path, d["an"], d.get("transcript", ""), avoid=avoid)
             hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
-            r = video_variant(c.fmt, b, a.id, a.path, d["an"], hook, seed=seed)
+            r = video_variant(c.fmt, b, a.id, a.path, d["an"], hook, seed=seed, **kw)
         elif c.fmt == "poveste-multi" and a:
             with session() as s:
                 vids = [v for v in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "video",
@@ -169,16 +244,21 @@ def regenerate_clip(clip_id: int):
             hooks = [h for h in data[0]["ideas"]["hooks"] if h["text"] != c.hook] or brain._fallback_hooks(b)
             ideas = data[0]["ideas"]
             r = story_variant(b, f"{c.brand}_{a.batch}_poveste_{seed}", [(v.path, x["an"]) for v, x in zip(vids, data)],
-                              random.choice(hooks), seed=seed)
+                              random.choice(hooks), seed=seed, **kw)
         elif c.fmt == "poze" and a:
             with session() as s:
                 photos = [p.path for p in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "photo")).all()]
             ideas = brain.photo_ideas(b, photos, avoid=avoid)
             hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
-            r = photo_variant(b, f"{c.brand}_{a.batch}_poze_{seed}", photos, hook, ideas.get("lines"), seed=seed)
+            r = photo_variant(b, f"{c.brand}_{a.batch}_poze_{seed}", photos, hook, ideas.get("lines"), seed=seed, **kw)
         elif c.fmt == "fraza" and a:
             ideas = brain.phrase_script(b, a.text, avoid=avoid)
             r = slides_variant(b, f"{c.brand}_{a.id}_fraza_{seed}", library(c.brand), ideas["hook"], ideas["slides"], "fraza", seed=seed)
+        elif c.fmt == "recap":
+            m = json.loads(c.meta or "{}")
+            make_recap(c.brand, m.get("title", ""), 90, m.get("assets"), look=look, seed=seed)
+            remove_clip(clip_id)
+            return
         else:
             _set_clip(clip_id, status="nou")
             return

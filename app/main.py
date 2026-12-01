@@ -121,9 +121,17 @@ def api_brands():
     return {k: {"name": v["name"], "accent": v["accent"], "platforms": v["platforms"]} for k, v in brands().items()}
 
 
+def _prefs(style: str, frame: str, look: str) -> dict:
+    from .video.editor import FRAMES, LOOK_NAMES, STYLES
+    return {"style": style if style in STYLES else "auto", "frame": frame if frame in FRAMES else "auto",
+            "look": look if look in LOOK_NAMES else "auto"}
+
+
 @app.post("/api/upload", dependencies=[Depends(auth)])
-async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[UploadFile] = File(default=[])):
+async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[UploadFile] = File(default=[]),
+                 style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto")):
     get_brand(brand)
+    pref = _prefs(style, frame, look)
     batch = uuid.uuid4().hex[:8]
     ids = []
     with session() as s:
@@ -137,13 +145,13 @@ async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[Upl
                 jpg = dest.with_suffix(".jpg")
                 os.system(f"ffmpeg -v error -y -i '{dest}' '{jpg}'")
                 dest = jpg
-            a = Asset(brand=brand, kind=kind, path=str(dest), batch=batch)
+            a = Asset(brand=brand, kind=kind, path=str(dest), batch=batch, **pref)
             s.add(a)
             s.commit()
             s.refresh(a)
             ids.append(a.id)
         if phrase.strip():
-            a = Asset(brand=brand, kind="phrase", text=phrase.strip(), batch=batch)
+            a = Asset(brand=brand, kind="phrase", text=phrase.strip(), batch=batch, **pref)
             s.add(a)
             s.commit()
             s.refresh(a)
@@ -164,7 +172,8 @@ def assets(brand: str):
 
 def _clip_json(c: Clip):
     return {"id": c.id, "status": c.status, "url": f"/files/{Path(c.path).name}", "thumb": f"/files/{Path(c.thumb).name}", "hook": c.hook,
-            "fmt": c.fmt, "hook_style": c.hook_style, "duration": c.duration, "caption": c.caption, "hashtags": c.hashtags}
+            "fmt": c.fmt, "hook_style": c.hook_style, "duration": c.duration, "caption": c.caption, "hashtags": c.hashtags,
+            "style": c.style, "frame": c.frame, "look": c.look}
 
 
 @app.get("/api/clips", dependencies=[Depends(auth)])
@@ -179,8 +188,35 @@ def clips(brand: str, status: str = ""):
     return [_clip_json(c) for c in rows if os.path.exists(c.path)]
 
 
+def _auto_post_bg(cid: int):
+    import threading
+    from .pipeline import auto_post
+    threading.Thread(target=auto_post, args=(cid,), daemon=True).start()
+
+
+@app.post("/api/clips/approve_all", dependencies=[Depends(auth)])
+def approve_all_clips(brand: str = Form(...)):
+    """Aprobă toate propunerile dintr-un tap: fiecare primește text și oră și se programează singur."""
+    with session() as s:
+        rows = s.exec(select(Clip).where(Clip.brand == brand, Clip.status == "nou", Clip.path != "")).all()
+        ids = [c.id for c in rows]
+        for c in rows:
+            c.status = "aprobat"
+            s.add(c)
+        s.commit()
+    import threading
+    from .pipeline import auto_post
+
+    def run():
+        for i in ids:
+            auto_post(i)
+    threading.Thread(target=run, daemon=True).start()
+    return {"approved": len(ids)}
+
+
 @app.post("/api/clips/{cid}/{action}", dependencies=[Depends(auth)])
-def clip_action(cid: int, action: str):
+def clip_action(cid: int, action: str, style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto"),
+                auto: int = Form(1)):
     with session() as s:
         c = s.get(Clip, cid)
         if not c:
@@ -197,8 +233,22 @@ def clip_action(cid: int, action: str):
             raise HTTPException(400)
         s.add(c)
         s.commit()
+        brand = c.brand
     if action == "regen":
-        jobs.work.put(("regen", cid))
+        p = _prefs(style, frame, look)
+        jobs.work.put(("regen", cid, p["style"], p["frame"], p["look"]))
+    if action == "approve" and auto:
+        from .strategy.growth import suggest_time
+        when = suggest_time(brand)
+        _auto_post_bg(cid)
+        return {"ok": True, "when": when}
+    return {"ok": True}
+
+
+@app.post("/api/recap", dependencies=[Depends(auth)])
+def recap(brand: str = Form(...), title: str = Form(""), days: int = Form(90), look: str = Form("auto")):
+    """Colaj recap tip trailer („ce s-a întâmplat vara asta”)."""
+    jobs.work.put(("recap", brand, title.strip()[:40], days, None, _prefs("auto", "auto", look)["look"]))
     return {"ok": True}
 
 
@@ -226,21 +276,8 @@ def save_settings(mentions: str = Form(""), hashtags: str = Form("")):
 
 
 def _suggest_time(brand_key: str) -> str:
-    """Următoarea oră bună pentru TikTok (învățată din rezultate; seara, până apar date)."""
-    from .strategy.growth import HOURS, _value
-    stats = learn(brand_key)
-    now = datetime.now(TZ)
-    with session() as s:
-        taken = {p.scheduled_at.replace(tzinfo=UTC).astimezone(TZ).strftime("%Y-%m-%dT%H")
-                 for p in s.exec(select(Post).where(Post.brand == brand_key, Post.status.in_(["pending", "approved"]))).all()}
-    best = sorted(HOURS, key=lambda h: -_value(stats, "tiktok", "hour", h))
-    for day in range(0, 7):
-        d = now + timedelta(days=day)
-        for h in best:
-            t = d.replace(hour=h, minute=0, second=0, microsecond=0)
-            if t > now + timedelta(minutes=20) and t.strftime("%Y-%m-%dT%H") not in taken:
-                return t.strftime("%Y-%m-%dT%H:%M")
-    return (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    from .strategy.growth import suggest_time
+    return suggest_time(brand_key)
 
 
 @app.post("/api/text/{cid}", dependencies=[Depends(auth)])

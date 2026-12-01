@@ -38,6 +38,10 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "recap":
+                pipeline.make_recap(*args)
+            elif kind == "post":
+                pipeline.auto_post(*args)
             elif kind == "batch":
                 pipeline.process_batch(*args)
                 notify("Clipuri noi gata", "Agentul a terminat montajele. Intră să le vezi.")

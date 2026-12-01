@@ -39,7 +39,8 @@ def learn(brand_key: str) -> dict:
     for p, c in rows:
         sc = post_score(p, median(by_platform[p.platform]))
         hour = p.scheduled_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(TIMEZONE)).hour
-        for key in (("fmt", c.fmt), ("hook", c.hook_style), ("hour", hour), ("dur", int(c.duration // 10) * 10)):
+        for key in (("fmt", c.fmt), ("hook", c.hook_style), ("hour", hour), ("dur", int(c.duration // 10) * 10),
+                    ("style", c.style or "viral")):
             arms[(p.platform, *key)].append(sc)
     return {k: (sum(v) / len(v), len(v)) for k, v in arms.items()}
 
@@ -105,3 +106,39 @@ def plan_day(brand_key: str, day: datetime | None = None) -> list[Post]:
         for p in created:
             s.refresh(p)
     return created
+
+
+STYLES = ("cinematic", "comedy", "actiune", "documentar", "emotional", "viral")
+
+
+def pick_style(brand_key: str) -> str:
+    """Stilul de montaj: după ce apar rezultate, agentul preferă stilul care aduce vizualizări (dar mai și testează)."""
+    stats = learn(brand_key)
+    if not any(k[1] == "style" for k in stats) or random.random() < EXPLORE:
+        return "auto"
+    return max(STYLES, key=lambda st: _value(stats, "tiktok", "style", st))
+
+
+def suggest_time(brand_key: str, as_utc: bool = False):
+    """Următoarea oră bună pentru TikTok (învățată din rezultate; seara, până apar date)."""
+    tz = ZoneInfo(TIMEZONE)
+    stats = learn(brand_key)
+    now = datetime.now(tz)
+    with session() as s:
+        taken = {p.scheduled_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(tz).strftime("%Y-%m-%dT%H")
+                 for p in s.exec(select(Post).where(Post.brand == brand_key, Post.status.in_(["pending", "approved"]))).all()}
+    best = sorted(HOURS, key=lambda h: -_value(stats, "tiktok", "hour", h))
+    t = now + timedelta(hours=1)
+    found = False
+    for day in range(0, 7):
+        d = now + timedelta(days=day)
+        for h in best:
+            c = d.replace(hour=h, minute=0, second=0, microsecond=0)
+            if c > now + timedelta(minutes=20) and c.strftime("%Y-%m-%dT%H") not in taken:
+                t, found = c, True
+                break
+        if found:
+            break
+    if as_utc:
+        return t.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+    return t.strftime("%Y-%m-%dT%H:%M")

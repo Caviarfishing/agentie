@@ -21,6 +21,9 @@ class Asset(SQLModel, table=True):
     status: str = "new"            # new | processing | done | error
     error: str = ""
     analysis: str = ""             # JSON: durată, momente-cheie, transcriere, descriere AI
+    style: str = "auto"            # stilul de montaj cerut la încărcare (auto = alege agentul)
+    frame: str = "auto"
+    look: str = "auto"
     created: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
@@ -38,6 +41,10 @@ class Clip(SQLModel, table=True):
     caption: str = ""
     hashtags: str = ""
     status: str = "nou"            # nou (propus) | aprobat (în galerie) | regenerare (se reface)
+    style: str = ""                # cinematic | comedy | actiune | documentar | emotional | viral | trailer
+    frame: str = "auto"
+    look: str = "auto"
+    meta: str = ""                 # JSON: de ex. materialele unui colaj recap
     created: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 

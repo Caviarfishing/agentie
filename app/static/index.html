@@ -44,6 +44,9 @@ h2{font-size:17px;margin:18px 0 10px}.mut{color:var(--mut);font-size:13px}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:#0E2036;border-top:1px solid var(--line);padding:6px 2px calc(8px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;font-weight:600;padding:8px 0;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:3px}
 nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
+.opts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.opt{min-height:36px;padding:6px 12px;border-radius:999px;background:#1B3150;color:#cbd5e1;border:1px solid #2a456b;font-size:14px;font-weight:600}
+.opt.on{background:var(--acc);color:#0b1a2e;border-color:var(--acc)}details.pref{background:#13263F;border-radius:14px;padding:10px 12px;margin:8px 0}details.pref summary{font-weight:700;min-height:32px;display:flex;align-items:center}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;background:#12392d;color:#d1fae5;padding:12px 14px;border-radius:12px;font-weight:600;text-align:center}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
 .sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -62,12 +65,21 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <div id="picked" class="mut" style="margin:8px 2px"></div>
   <label for="phrase">Sau scrie o idee (devine clip peste imaginile tale)</label>
   <textarea id="phrase" placeholder="ex: 3 greșeli care te lasă fără crap toamna"></textarea>
+  <details class="pref"><summary>Stil montaj: <span id="upsum" style="margin-left:6px;color:var(--acc)">Automat</span></summary>
+    <p class="mut">Pe „Automat” agentul alege singur ce merge mai bine. Poți schimba oricând după, la „Refă”.</p>
+    <div id="up-pref"></div></details>
   <div style="margin:10px 0"><button class="btn" id="go" style="width:100%">Trimite agentului</button></div>
   <div class="bar" id="upbar" hidden><i></i></div>
+  <h2>Colaj recap (tip trailer)</h2>
+  <div class="card"><p class="mut" style="margin-top:0">Tăieturi rapide cu flash-uri, apoi se oprește pe cea mai tare captură, cu titlul mare peste ea.</p>
+    <label for="rtitle">Titlul de final</label><input id="rtitle" placeholder="ex: VARA 2026 (gol = îl alege agentul)">
+    <label>Din ce perioadă</label><div class="opts" id="rdays"></div>
+    <button class="btn" id="rgo" style="width:100%">Fă colajul</button></div>
   <h2>În lucru</h2><div id="assets"></div>
 </section>
 <section id="t-new">
-  <p class="mut">Clipurile făcute de agent. Aprobă-le pe cele bune: ajung în Galerie. Ține apăsat pe un clip pentru Descarcă.</p>
+  <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip pentru Descarcă.</p>
+  <button class="btn" id="okall" style="width:100%;margin-bottom:10px">Aprobă toate și programează</button>
   <div class="cards" id="newc"></div>
 </section>
 <section id="t-gal">
@@ -111,6 +123,8 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </main>
 <div class="sheet" id="sheet" hidden><div class="box"><div class="mut" id="sheetT"></div>
 <a class="btn" id="sDown" download>Descarcă clipul</a><button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Anulează</button></div></div>
+<div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
+<div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
 <dialog id="dlg"><video id="dv" controls playsinline></video></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
@@ -122,7 +136,17 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <script>
 const $=s=>document.querySelector(s), B=()=>$('#brand').value;
 const ST={pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
-const FMT={teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const STY=[['auto','Automat'],['cinematic','Cinematic'],['comedy','Comedy'],['actiune','Acțiune'],['documentar','Documentar'],['emotional','Emoțional'],['viral','Viral rapid']];
+const FRM=[['auto','Automat'],['normal','Normal'],['macro','Macro (detaliu)'],['larg','Larg'],['reactie','Prim-plan'],['split','Ecran împărțit']];
+const LK=[['auto','Automat'],['natural','Natural'],['cald','Cald (apus)'],['rece','Rece'],['vintage','Vintage'],['albnegru','Alb-negru'],['hdr','HDR intens']];
+const STYN=Object.fromEntries(STY.concat([['trailer','Trailer']]));
+function chips(el,opts,val,cb){el.innerHTML=opts.map(([k,t])=>`<button type="button" class="opt${k===val?' on':''}" data-k="${k}">${t}</button>`).join('');
+  el.dataset.v=val;el.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{el.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x===b));el.dataset.v=b.dataset.k;cb&&cb()})}
+function prefBox(root,cb){root.innerHTML='<label>Stil</label><div class="opts" data-g="style"></div><label>Cadru</label><div class="opts" data-g="frame"></div><label>Culori</label><div class="opts" data-g="look"></div>';
+  chips(root.querySelector('[data-g=style]'),STY,'auto',cb);chips(root.querySelector('[data-g=frame]'),FRM,'auto',cb);chips(root.querySelector('[data-g=look]'),LK,'auto',cb)}
+function prefs(root){const o={};root.querySelectorAll('[data-g]').forEach(g=>o[g.dataset.g]=g.dataset.v);return o}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
+const FMT={recap:'Colaj recap (trailer)',teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
 const IC={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
  re:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
  del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
@@ -139,7 +163,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t)
 $('#gear').onclick=()=>go('t-set');
 history.replaceState({t:'t-up',root:true},'');history.pushState({t:'t-up'},'');
 function closeVid(){$('#dv').pause();if($('#dlg').open)$('#dlg').close()}
-function closeSheet(){if(!$('#sheet').hidden){$('#sheet').hidden=true;disarm();return true}return false}
+function closeSheet(){if(!$('#rsheet').hidden){$('#rsheet').hidden=true;return true}
+  if(!$('#sheet').hidden){$('#sheet').hidden=true;disarm();return true}return false}
 window.addEventListener('popstate',e=>{
   if($('#dlg').open){closeVid();return}
   if(closeSheet())return;
@@ -176,7 +201,7 @@ function clipCard(c,mode){
   const busy=c.status==='regenerare';
   return `<div class="clip" data-cid="${c.id}"><div class="th"><img src="${c.thumb}?v=${c.id}" alt="" draggable="false">
     ${busy?'<div class="busy"><div class="spin"></div>Se reface…<span class="mut">câteva minute</span></div>':`<button class="play" data-play="${c.id}" aria-label="Vezi clipul"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>`}</div>
-    <div class="meta"><span class="mut">${esc(FMT[c.fmt]||c.fmt)} · ${Math.round(c.duration)} s</span><span class="hk">„${esc(c.hook)}”</span></div>
+    <div class="meta"><span class="mut">${esc(FMT[c.fmt]||c.fmt)}${c.style?' · '+esc(STYN[c.style]||c.style):''} · ${Math.round(c.duration)} s</span><span class="hk">„${esc(c.hook)}”</span></div>
     ${busy?'':mode==='new'?`<div class="acts"><button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button><button class="btn sec sm" data-a="regen" data-id="${c.id}">${IC.re}Refă</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`
      :`<div class="acts" style="grid-template-columns:2fr 1fr"><button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`}
   </div>`}
@@ -187,7 +212,19 @@ function wire(root){
     if(a==='del'){if(!b.dataset.armed){b.dataset.armed=1;b.innerHTML=IC.del+'Sigur?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.innerHTML=IC.del+'Șterge'}},4000);return}
       await fetch('/api/clips/'+id,{method:'DELETE'});return load()}
     if(a==='post')return openPost(+id);
-    b.disabled=true;await j(`/api/clips/${id}/${a}`,{method:'POST'});load()})}
+    if(a==='regen')return openRegen(+id);
+    b.disabled=true;const r=await j(`/api/clips/${id}/${a}`,{method:'POST'});
+    if(a==='approve'&&r.when)toast('Aprobat și programat: '+r.when.replace('T',' la '));load()})}
+let RCID=0;
+function openRegen(id){RCID=id;prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
+$('#rsNo').onclick=()=>history.back();$('#rsheet').onclick=e=>{if(e.target.id==='rsheet')history.back()};
+$('#rsGo').onclick=async()=>{const p=prefs($('#rs-pref'));history.back();await j(`/api/clips/${RCID}/regen`,{method:'POST',body:fd(p)});toast('Se reface. Durează câteva minute.');load()};
+prefBox($('#up-pref'),()=>{const p=prefs($('#up-pref'));const n=[STY,FRM,LK].map((L,i)=>Object.fromEntries(L)[Object.values(p)[i]]).filter(x=>x!=='Automat');$('#upsum').textContent=n.join(' · ')||'Automat'});
+chips($('#rdays'),[['30','Ultima lună'],['90','Ultimele 3 luni'],['365','Tot anul']],'90');
+$('#rgo').onclick=async()=>{const b=$('#rgo');b.disabled=true;await j('/api/recap',{method:'POST',body:fd({brand:B(),title:$('#rtitle').value,days:$('#rdays').dataset.v})});
+  b.disabled=false;$('#rtitle').value='';toast('Colajul se face. Îl găsești în „Noi” în câteva minute.')};
+$('#okall').onclick=async()=>{const b=$('#okall');b.disabled=true;const r=await j('/api/clips/approve_all',{method:'POST',body:fd({brand:B()})});b.disabled=false;
+  toast(r.approved?r.approved+' clipuri aprobate. Agentul le programează singur.':'Nu sunt propuneri noi.');load()};
 
 // ---------- postare ----------
 async function openPost(id){CUR=id;const c=CLIPS[id];go('t-post');$('#pv').src=c.url;$('#pv').poster=c.thumb;$('#phook').textContent='Hook: „'+c.hook+'”';
@@ -206,6 +243,7 @@ $('#psched').onclick=()=>send(false);$('#pnow').onclick=()=>send(true);
 $('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
 $('#go').onclick=()=>{
   const f=new FormData();f.append('brand',B());f.append('phrase',$('#phrase').value);
+  const pp=prefs($('#up-pref'));for(const k in pp)f.append(k,pp[k]);
   for(const x of $('#files').files)f.append('files',x);
   if(!$('#files').files.length&&!$('#phrase').value.trim())return;
   const x=new XMLHttpRequest();x.open('POST','/api/upload');$('#upbar').hidden=false;

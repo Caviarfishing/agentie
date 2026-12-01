@@ -7,7 +7,7 @@ import numpy as np
 
 from ..config import MUSIC, OUT
 from .analyze import best_window, pick_segments
-from .render import TRANS_CYCLE, Edit, Part, render, timeline
+from .render import TRANS_CYCLE, Edit, Part, _td, render, timeline
 from .transcribe import subs_for
 
 IMG = (".jpg", ".jpeg", ".png", ".webp")
@@ -69,7 +69,7 @@ VIDEO_FMTS = ("teaser", "moment", "poveste")
 
 
 def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook: dict, words=None,
-                  seed: int = 0) -> dict:
+                  seed: int = 0, style: str = "auto", frame: str = "auto", look: str = "auto") -> dict:
     """O singură variantă. `seed` diferit = altă alegere de tăieturi, tranziții și zoom-uri (pentru Regenerează)."""
     rnd = random.Random(seed)
     words_by_src = {src: words} if words else None
@@ -95,16 +95,22 @@ def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook
         segs = pick_segments(an, rnd.uniform(18, 25), max_len=rnd.choice([3.0, 3.5, 4.0]))
         parts = _story(src, segs, first_trans="fade", rnd=rnd)
         music = False
-    r = _finish(_edit(brand, parts, hook, with_music=music), name, words_by_src)
-    return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"]}
+    if style == "auto":
+        style = auto_style(fmt, an, rnd)
+    e = apply_style(_edit(brand, parts, hook, with_music=music), style, frame, look, rnd)
+    r = _finish(e, name, words_by_src)
+    return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"], "style": style, "frame": frame, "look": e.look}
 
 
-def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, words=None) -> list[dict]:
+def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, words=None,
+                   style: str = "auto", frame: str = "auto", look: str = "auto") -> list[dict]:
     hooks = ideas["hooks"]
-    return [video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words) for i, f in enumerate(VIDEO_FMTS)]
+    return [video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words, seed=i * 7 + 1,
+                          style=style, frame=frame, look=look) for i, f in enumerate(VIDEO_FMTS)]
 
 
-def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None, seed: int = 0) -> dict:
+def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None, seed: int = 0,
+                  style: str = "auto", frame: str = "auto", look: str = "auto") -> dict:
     """Colaj din mai multe clipuri ale aceleiași ieșiri (lupta → captura → eliberarea) într-o singură poveste."""
     rnd = random.Random(seed)
     per = max(5.0, rnd.uniform(18, 25) / len(items))
@@ -112,11 +118,15 @@ def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: d
     for src, an in items:
         parts += _story(src, pick_segments(an, per, max_len=rnd.choice([2.5, 3.0, 3.5])),
                         first_trans="fadewhite" if len(parts) == 1 else "zoomin", rnd=rnd)
-    r = _finish(_edit(brand, parts, hook), name, words_by_src)
-    return {**r, "fmt": "poveste-multi", "hook": hook["text"], "hook_style": hook["style"]}
+    if style == "auto":
+        style = auto_style("poveste", items[0][1], rnd)
+    e = apply_style(_edit(brand, parts, hook), style, frame, look, rnd)
+    r = _finish(e, name, words_by_src)
+    return {**r, "fmt": "poveste-multi", "hook": hook["text"], "hook_style": hook["style"], "style": style, "frame": frame, "look": e.look}
 
 
-def photo_variant(brand: dict, name: str, photos: list[str], hook: dict, lines: list[str] | None = None, seed: int = 0) -> dict:
+def photo_variant(brand: dict, name: str, photos: list[str], hook: dict, lines: list[str] | None = None, seed: int = 0,
+                  style: str = "auto", frame: str = "auto", look: str = "auto") -> dict:
     """Poze → clip cu mișcare de cameră, tranziții și text animat."""
     lines = lines or []
     if seed:
@@ -127,8 +137,12 @@ def photo_variant(brand: dict, name: str, photos: list[str], hook: dict, lines: 
         parts.append(Part(ph, dur=3.4, kenburns="in" if i % 2 == 0 else "out",
                           text=lines[i] if i < len(lines) else ""))
     parts.append(Part(photos[0], dur=2.8, kenburns="out", trans="fade"))  # sub ecranul final
-    r = _finish(_edit(brand, parts, hook, with_music=True), name, None)
-    return {**r, "fmt": "poze", "hook": hook["text"], "hook_style": hook["style"]}
+    rnd = random.Random(seed)
+    if style == "auto":
+        style = auto_style("poze", None, rnd)
+    e = apply_style(_edit(brand, parts, hook, with_music=True), style, frame, look, rnd)
+    r = _finish(e, name, None)
+    return {**r, "fmt": "poze", "hook": hook["text"], "hook_style": hook["style"], "style": style, "frame": frame, "look": e.look}
 
 
 def slides_variant(brand: dict, name: str, broll: list[tuple[str, float, float]], hook: dict, slides: list[str], fmt: str, seed: int = 0) -> dict:
@@ -148,3 +162,168 @@ def slides_variant(brand: dict, name: str, broll: list[tuple[str, float, float]]
     parts.append(part(s0, a0, b0, 2.6, trans="fade"))
     r = _finish(_edit(brand, parts, hook, with_music=True), name, None)
     return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"]}
+
+
+# ================= STILURI DE MONTAJ =================
+# Agentul alege singur stilul (pe „auto”), dar poți cere oricând altul la „Refă”.
+STYLES = ("cinematic", "comedy", "actiune", "documentar", "emotional", "viral")
+FRAMES = ("auto", "normal", "macro", "larg", "reactie", "split")
+LOOK_NAMES = ("auto", "natural", "cald", "rece", "vintage", "albnegru", "hdr")
+
+
+def auto_style(fmt: str, an: dict | None, rnd: random.Random) -> str:
+    """Alegerea agentului: după cât de multă acțiune are clipul + puțină explorare."""
+    if rnd.random() < 0.25:
+        return rnd.choice(STYLES)
+    if not an:
+        return rnd.choice(["cinematic", "emotional"])
+    sc = np.array(an["score"])
+    energy = float(np.mean(sc > 0.5)) if len(sc) else 0
+    if fmt == "moment":
+        return "cinematic" if energy < 0.35 else "actiune"
+    if energy > 0.45:
+        return rnd.choice(["actiune", "viral"])
+    if energy < 0.2:
+        return rnd.choice(["cinematic", "emotional", "documentar"])
+    return rnd.choice(["viral", "cinematic", "comedy"])
+
+
+def apply_style(e: Edit, style: str, frame: str = "auto", look: str = "auto", rnd: random.Random | None = None) -> Edit:
+    rnd = rnd or random.Random(0)
+    P = e.parts
+    slow = [p for p in P if p.speed < 1.0]
+    if style == "cinematic":
+        e.letterbox, e.look, e.text_style, e.whoosh = True, "cald", "cinema", False
+        for k, p in enumerate(P):
+            if k and p.trans not in ("cut",):
+                p.trans, p.td = rnd.choice(["fade", "fadeblack", "dissolve"]), 0.55
+            p.push = max(p.push, 0.06)
+        for p in slow:
+            p.speed, p.speed_audio = 0.4, False
+            p.end = p.start + (p.end - p.start) * 1.0
+        e.music = e.music or _music_any()
+    elif style == "comedy":
+        e.look, e.text_style = "hdr", "comedy"
+        for k, p in enumerate(P):
+            if p.speed == 1.0 and not p.is_image:
+                p.speed = 1.15
+            if k:
+                p.trans = "cut"
+            p.zoom = 1.28 if k % 2 else 1.0
+            p.push = 0.0
+        if len(P) > 2:
+            P[-2].freeze = 0.7
+            tl, _ = timeline(P)
+            e.sfx.append((tl[-2][1] - 0.7 - _td(P[-1]), "boing"))
+    elif style == "actiune":
+        e.look, e.text_style = "hdr", "box"
+        for k, p in enumerate(P):
+            if k:
+                p.trans, p.td = rnd.choice(["fadewhite", "zoomin", "smoothleft", "cut"]), 0.2
+        for p in slow:
+            p.shake = True
+        tl, _ = timeline(P)
+        for k in range(1, len(P)):
+            if P[k].trans == "fadewhite":
+                e.sfx.append((max(0.0, tl[k][0]), "impact"))
+    elif style == "documentar":
+        e.look, e.text_style, e.whoosh = "natural", "doc", False
+        for k, p in enumerate(P):
+            if p.speed < 1.0:
+                p.speed, p.speed_audio = 1.0, True
+            p.zoom, p.push = 1.0, 0.03
+            if k:
+                p.trans, p.td = "fade", 0.4
+    elif style == "emotional":
+        e.look, e.text_style, e.whoosh = "cald", "cinema", False
+        for k, p in enumerate(P):
+            if not p.is_image:
+                p.speed, p.speed_audio = 0.8, False
+            if k:
+                p.trans, p.td = "fade", 0.7
+            p.push = 0.05
+        e.music = e.music or _music_any()
+    # frame + culori alese de tine (sau automat)
+    if frame == "auto":
+        if style == "cinematic":
+            for p in slow:
+                p.frame = "macro"
+        elif style == "comedy" and len(P) > 2 and not P[-2].is_image:
+            P[-2].frame = "reactie"
+    elif frame != "normal":
+        for k, p in enumerate(P):
+            if p.is_image:
+                continue
+            if frame in ("macro", "reactie", "split"):
+                if k % 2 == 0:   # alternat, să nu obosească ochiul
+                    p.frame = frame
+            else:
+                p.frame = frame
+    if look != "auto":
+        e.look = look
+    return e
+
+
+def _music_any() -> str:
+    files = list(MUSIC.glob("**/*.mp3")) + list(MUSIC.glob("**/*.m4a"))
+    return str(random.choice(files)) if files else ""
+
+
+# ================= COLAJ „RECAP” (stil trailer) =================
+def _top_moments(an: dict, n: int, gap: float = 2.0) -> list[float]:
+    sc = np.array(an["score"], dtype=float)
+    st = an["step"]
+    out = []
+    for i in np.argsort(-sc):
+        t = i * st
+        if all(abs(t - o) > gap for o in out) and t > 0.6 and t < an["duration"] - 1.5:
+            out.append(round(float(t), 2))
+        if len(out) >= n:
+            break
+    return out
+
+
+def recap_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, title: str,
+                  photos: list[str] | None = None, seed: int = 0, look: str = "auto") -> dict:
+    """„Ce s-a întâmplat vara asta”: tăieturi tot mai rapide, flash-uri, impact, apoi se oprește pe cea mai tare captură
+    (imagine înghețată) cu titlul mare peste ea."""
+    rnd = random.Random(seed)
+    moments = []
+    for src, an in items:
+        for t in _top_moments(an, 4 if len(items) < 4 else 2):
+            moments.append((src, t, an["duration"]))
+    rnd.shuffle(moments)
+    moments = moments[:18]
+    best_src, best_an = max(items, key=lambda it: max(it[1]["score"]) if it[1]["score"] else 0)
+    n = len(moments) + len(photos or [])
+    parts: list[Part] = []
+    pics = list(photos or [])
+    for k, (src, t, d) in enumerate(moments):
+        L = 0.95 - 0.6 * (k / max(1, n - 1))          # accelerează: de la ~1s la ~0.35s
+        s = max(0.0, min(d - L - 0.05, t - L / 2))
+        parts.append(Part(src, s, s + L, zoom=rnd.choice([1.0, 1.15, 1.3]), push=0.08,
+                          trans=rnd.choice(["fadewhite", "cut", "cut", "zoomin"]) if k else "cut", td=0.12,
+                          shake=rnd.random() < 0.25))
+        if pics and k % 3 == 2:
+            parts.append(Part(pics.pop(), dur=0.6, kenburns="in", trans="fadewhite", td=0.12))
+    for ph in pics[:3]:
+        parts.append(Part(ph, dur=0.55, kenburns="in", trans="cut", td=0.04))
+    # finalul: cea mai tare captură, înghețată
+    pk = _peak(best_an, 0, best_an["duration"])
+    s = max(0.0, pk - 0.6)
+    parts.append(Part(best_src, s, s + 1.2, speed=0.5, zoom=1.15, push=0.06, trans="fadewhite", td=0.2,
+                      freeze=3.2, speed_audio=False))
+    e = _edit(brand, parts, hook, with_music=True)
+    e.music = e.music or _music_any()
+    e.look = look if look != "auto" else rnd.choice(["hdr", "cald"])
+    e.whoosh = False
+    e.letterbox = True
+    tl, total = timeline(parts)
+    e.title = title
+    e.cta = ""
+    e.title_at = total - 3.2
+    e.sfx = [(a, "impact") for (a, b), p in zip(tl[1:], parts[1:]) if p.trans == "fadewhite"][:8]
+    e.sfx.append((e.title_at, "impact"))
+    e.hook_secs = 1.8
+    r = _finish(e, name, None)
+    return {**r, "fmt": "recap", "hook": hook["text"], "hook_style": hook["style"], "style": "trailer"}

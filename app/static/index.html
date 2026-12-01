@@ -60,6 +60,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <body>
 <header><h1>Agent Caviar</h1><select id="brand" aria-label="Brand" style="width:auto;display:none"></select>
 <button class="icon" id="gear" aria-label="Setări"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
+<div id="gup" hidden style="position:sticky;top:0;z-index:15;background:#13263F;padding:8px 14px;border-bottom:1px solid var(--line)"><span class="mut" style="font-size:13px"></span><div class="bar" style="margin-top:6px"><i></i></div></div>
 <main>
 <section id="t-up" class="on">
   <div class="card" style="margin-top:0"><b style="font-size:17px">Propuneri de la agent</b>
@@ -328,15 +329,41 @@ $('#psched').onclick=()=>send(false);$('#pnow').onclick=()=>send(true);
 
 // ---------- restul ----------
 $('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
-$('#go').onclick=()=>{
-  const f=new FormData();f.append('brand',B());f.append('phrase',$('#phrase').value);
-  const pp=prefs($('#up-pref'));for(const k in pp)f.append(k,pp[k]);
-  for(const x of $('#files').files)f.append('files',x);
-  if(!$('#files').files.length&&!$('#phrase').value.trim())return;
-  const x=new XMLHttpRequest();x.open('POST','/api/upload');$('#upbar').hidden=false;
-  x.upload.onprogress=e=>{$('#upbar i').style.width=(e.loaded/e.total*100)+'%'};
-  x.onload=()=>{$('#upbar').hidden=true;$('#files').value='';$('#phrase').value='';$('#picked').textContent='';load()};
-  x.send(f)};
+// ---------- încărcare care se reia: fișierele stau în telefon (IndexedDB) până ajung complet pe server ----------
+const UQ={db:null};
+function idb(){return UQ.db||(UQ.db=new Promise((ok,ko)=>{const r=indexedDB.open('agent-up',1);r.onupgradeneeded=()=>r.result.createObjectStore('q',{keyPath:'uid'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}
+async function qAll(){const d=await idb();return new Promise(ok=>{const r=d.transaction('q').objectStore('q').getAll();r.onsuccess=()=>ok(r.result||[])})}
+async function qPut(x){const d=await idb();return new Promise(ok=>{const t=d.transaction('q','readwrite');t.objectStore('q').put(x);t.oncomplete=ok})}
+async function qDel(uid){const d=await idb();return new Promise(ok=>{const t=d.transaction('q','readwrite');t.objectStore('q').delete(uid);t.oncomplete=ok})}
+let UPRUN=false;
+function upUI(done,total,name){const b=$('#gup');if(!total){b.hidden=true;return}b.hidden=false;
+  b.querySelector('span').textContent=`Se încarcă ${name||''} · ${Math.round(done/total*100)}%`;b.querySelector('i').style.width=(done/total*100)+'%'}
+async function runUploads(){if(UPRUN)return;UPRUN=true;
+  try{while(true){const q=await qAll();if(!q.length){upUI(0,0);break}
+    const total=q.reduce((a,x)=>a+x.size,0);let base=0;const x=q[0];
+    let off=(await j('/api/up/'+x.uid)).received;
+    while(off<x.size){const end=Math.min(x.size,off+4*1024*1024);
+      upUI(base+off,total,x.name);
+      const r=await fetch(`/api/up/${x.uid}?offset=${off}`,{method:'PUT',body:x.file.slice(off,end)});
+      if(!r.ok)throw new Error('upload');off=(await r.json()).received}
+    await j(`/api/up/${x.uid}/done`,{method:'POST',body:fd({brand:x.brand,batch:x.batch,name:x.name,size:x.size,style:x.style,frame:x.frame,look:x.look})});
+    await qDel(x.uid);
+    if(!(await qAll()).some(y=>y.batch===x.batch))await j('/api/up_batch_done',{method:'POST',body:fd({brand:x.brand,batch:x.batch})});
+    load()}}
+  catch(e){setTimeout(()=>{UPRUN=false;runUploads()},5000);return}
+  UPRUN=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)runUploads()});
+window.addEventListener('online',runUploads);
+setTimeout(runUploads,800);
+$('#go').onclick=async()=>{
+  const files=[...$('#files').files],phrase=$('#phrase').value.trim(),pp=prefs($('#up-pref'));
+  if(!files.length&&!phrase)return;
+  if(phrase){const f=new FormData();f.append('brand',B());f.append('phrase',phrase);for(const k in pp)f.append(k,pp[k]);await fetch('/api/upload',{method:'POST',body:f})}
+  const batch=Math.random().toString(36).slice(2,10);
+  for(const f of files)await qPut({uid:batch+'-'+Math.random().toString(36).slice(2,10),file:f,name:f.name,size:f.size,brand:B(),batch,...pp});
+  $('#files').value='';$('#phrase').value='';$('#picked').textContent='';
+  toast(files.length?'Încărcarea a pornit. Poți naviga prin aplicație: continuă singură, chiar dacă ieși și revii.':'Am trimis ideea.');
+  runUploads();load()};
 $('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd({brand:B()})});load()};
 $('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created?r.created+' postări propuse din galeria ta':'Nu sunt clipuri noi în Galerie pentru plan.');load()};
 $('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};

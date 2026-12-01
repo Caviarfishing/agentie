@@ -415,6 +415,62 @@ def remake(aid: int, count: int = Form(3), style: str = Form("auto"), frame: str
     return {"ok": True}
 
 
+# ---------- încărcare care se reia (dacă ieși din aplicație sau pică netul, continuă de unde a rămas) ----------
+def _part(uid: str) -> Path:
+    d = MEDIA / ".parts"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "".join(ch for ch in uid if ch.isalnum() or ch in "-_")[:64]
+
+
+@app.get("/api/up/{uid}", dependencies=[Depends(auth)])
+def up_status(uid: str):
+    p = _part(uid)
+    return {"received": p.stat().st_size if p.exists() else 0}
+
+
+@app.put("/api/up/{uid}", dependencies=[Depends(auth)])
+async def up_chunk(uid: str, request: Request, offset: int = 0):
+    p = _part(uid)
+    have = p.stat().st_size if p.exists() else 0
+    if offset != have:
+        return {"received": have}
+    data = await request.body()
+    with p.open("ab") as f:
+        f.write(data)
+    return {"received": have + len(data)}
+
+
+@app.post("/api/up/{uid}/done", dependencies=[Depends(auth)])
+def up_done(uid: str, brand: str = Form(...), batch: str = Form(...), name: str = Form("x.mp4"), size: int = Form(0),
+            style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto")):
+    p = _part(uid)
+    if not p.exists() or (size and p.stat().st_size != size):
+        raise HTTPException(409, "Fișier incomplet")
+    ext = Path(name).suffix.lower() or ".mp4"
+    kind = "photo" if ext in (".jpg", ".jpeg", ".png", ".webp", ".heic") else "video"
+    bt = "".join(ch for ch in batch if ch.isalnum())[:12] or uuid.uuid4().hex[:8]
+    dest = MEDIA / f"{brand}_{bt}_{uuid.uuid4().hex[:6]}{ext}"
+    shutil.move(str(p), dest)
+    if ext == ".heic":
+        jpg = dest.with_suffix(".jpg")
+        os.system(f"ffmpeg -v error -y -i '{dest}' '{jpg}'")
+        dest = jpg
+    with session() as s:
+        a = Asset(brand=brand, kind=kind, path=str(dest), batch=bt, **_prefs(style, frame, look))
+        s.add(a)
+        s.commit()
+        s.refresh(a)
+    jobs.work.put(("asset", a.id))
+    return {"id": a.id}
+
+
+@app.post("/api/up_batch_done", dependencies=[Depends(auth)])
+def up_batch_done(brand: str = Form(...), batch: str = Form(...)):
+    bt = "".join(ch for ch in batch if ch.isalnum())[:12]
+    jobs.work.put(("batch", brand, bt))
+    return {"ok": True}
+
+
 @app.get("/api/assets", dependencies=[Depends(auth)])
 def assets(brand: str):
     with session() as s:

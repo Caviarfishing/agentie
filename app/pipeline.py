@@ -235,7 +235,8 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
             d = json.loads(a.analysis)
             ideas = brain.video_ideas(b, a.path, d["an"], d.get("transcript", ""), avoid=avoid)
             hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
-            r = video_variant(c.fmt, b, a.id, a.path, d["an"], hook, seed=seed, **kw)
+            fmt = c.fmt if (c.fmt != "regizor" or ideas.get("plan")) else "teaser"
+            r = video_variant(fmt, b, a.id, a.path, d["an"], hook, seed=seed, plan=ideas.get("plan"), **kw)
         elif c.fmt == "poveste-multi" and a:
             with session() as s:
                 vids = [v for v in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "video",

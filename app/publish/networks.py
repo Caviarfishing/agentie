@@ -25,14 +25,40 @@ def public_url(path: str) -> str:
 
 
 # ---------------- TikTok ----------------
+def tiktok_app() -> tuple[str, str]:
+    """Cheile aplicației TikTok: din .env sau din Setări (le introduci tu în aplicație)."""
+    from ..db import get_setting
+    return (os.getenv("TIKTOK_CLIENT_KEY", "") or get_setting("tiktok_client_key").strip(),
+            os.getenv("TIKTOK_CLIENT_SECRET", "") or get_setting("tiktok_client_secret").strip())
+
+
 def _tiktok_token(brand: str) -> str:
-    refresh = token(brand, "tiktok_refresh")
-    key, secret = os.getenv("TIKTOK_CLIENT_KEY", ""), os.getenv("TIKTOK_CLIENT_SECRET", "")
+    from ..db import get_setting, set_setting
+    refresh = token(brand, "tiktok_refresh") or get_setting(f"{brand}_tiktok_refresh")
+    key, secret = tiktok_app()
     _need(refresh, key, secret)
     r = httpx.post(f"{TT}/oauth/token/", data={"client_key": key, "client_secret": secret,
                                                "grant_type": "refresh_token", "refresh_token": refresh}, timeout=30)
     r.raise_for_status()
-    return r.json()["access_token"]
+    j = r.json()
+    if j.get("refresh_token") and j["refresh_token"] != refresh:
+        set_setting(f"{brand}_tiktok_refresh", j["refresh_token"])
+    return j["access_token"]
+
+
+def tiktok_exchange(code: str, redirect: str, verifier: str) -> dict:
+    key, secret = tiktok_app()
+    r = httpx.post(f"{TT}/oauth/token/", data={"client_key": key, "client_secret": secret, "code": code,
+                                               "grant_type": "authorization_code", "redirect_uri": redirect,
+                                               **({"code_verifier": verifier} if verifier else {})}, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def tiktok_user(access: str) -> dict:
+    r = httpx.get(f"{TT}/user/info/", params={"fields": "open_id,display_name,avatar_url"},
+                  headers={"Authorization": f"Bearer {access}"}, timeout=30)
+    return (r.json().get("data") or {}).get("user", {})
 
 
 def tiktok_publish(brand: str, path: str, caption: str) -> str:

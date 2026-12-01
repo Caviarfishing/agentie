@@ -119,6 +119,18 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <textarea id="stag" placeholder="#pescuit #crap #deltadunarii"></textarea>
   <div style="margin:12px 0"><button class="btn" id="ssave" style="width:100%">Salvează</button></div>
   <p class="mut" id="smsg"></p>
+  <h2>TikTok</h2>
+  <div class="card"><div id="ttst" class="mut">Neconectat.</div>
+    <label for="ttk">Client key (din TikTok for Developers)</label><input id="ttk" autocomplete="off" placeholder="lasă gol dacă e deja pus">
+    <label for="tts">Client secret</label><input id="tts" type="password" autocomplete="off" placeholder="lasă gol dacă e deja pus">
+    <button class="btn sec" id="ttsave" style="width:100%;margin-top:8px">Salvează cheile TikTok</button>
+    <a class="btn" id="ttgo" href="/tiktok/connect" style="width:100%;margin-top:8px;text-decoration:none">Conectează contul TikTok</a>
+    <p class="mut" id="ttredir" style="word-break:break-all"></p></div>
+  <h2>Regizor AI (Claude)</h2>
+  <div class="card"><div id="aist" class="mut"></div>
+    <label for="aik">Cheia Claude API (console.anthropic.com)</label><input id="aik" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <button class="btn sec" id="aisave" style="width:100%;margin-top:8px">Salvează cheia</button>
+    <p class="mut">Cheile rămân doar pe serverul tău și nu se mai afișează după salvare.</p></div>
 </section>
 </main>
 <div class="sheet" id="sheet" hidden><div class="box"><div class="mut" id="sheetT"></div>
@@ -146,7 +158,7 @@ function prefBox(root,cb){root.innerHTML='<label>Stil</label><div class="opts" d
   chips(root.querySelector('[data-g=style]'),STY,'auto',cb);chips(root.querySelector('[data-g=frame]'),FRM,'auto',cb);chips(root.querySelector('[data-g=look]'),LK,'auto',cb)}
 function prefs(root){const o={};root.querySelectorAll('[data-g]').forEach(g=>o[g.dataset.g]=g.dataset.v);return o}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
-const FMT={recap:'Colaj recap (trailer)',teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const FMT={regizor:'Regizor AI (scene alese)',recap:'Colaj recap (trailer)',teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
 const IC={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
  re:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
  del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
@@ -256,6 +268,12 @@ $('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd(
 $('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created?r.created+' postări propuse din galeria ta':'Nu sunt clipuri noi în Galerie pentru plan.');load()};
 $('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};
   $('#review').innerHTML=`<div class="card"><p>${esc(v.summary)}</p>${(v.do_more||[]).length?'<b>Mai mult:</b><ul>'+v.do_more.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.do_less||[]).length?'<b>Mai puțin:</b><ul>'+v.do_less.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.ideas||[]).length?'<b>Idei de filmat:</b><ul>'+v.ideas.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}</div>`};
+function keysUI(s){$('#ttst').innerHTML=s.tiktok_user?'✅ Conectat: <b>'+esc(s.tiktok_user)+'</b>':(s.has_tt_app?'Cheile sunt puse. Apasă „Conectează contul TikTok”.':'Neconectat. Pune întâi cheile aplicației TikTok.');
+  $('#ttredir').textContent='Redirect URI pentru TikTok: '+s.tiktok_redirect;
+  $('#aist').innerHTML=s.has_ai?'✅ Regizorul AI e activ: agentul vede scenele din clipuri.':'Inactiv: fără cheie, montajul folosește doar analiza de mișcare și sunet.'}
+$('#ttsave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({tiktok_client_key:$('#ttk').value,tiktok_client_secret:$('#tts').value})});$('#ttk').value='';$('#tts').value='';keysUI(r);toast('Salvat.')};
+$('#aisave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({anthropic_key:$('#aik').value})});$('#aik').value='';keysUI(r);toast(r.has_ai?'Regizorul AI e activ.':'Salvat.')};
+if(location.search.includes('tiktok=ok'))setTimeout(()=>toast('Contul TikTok e conectat.'),500);
 $('#ssave').onclick=async()=>{const r=await j('/api/settings',{method:'POST',body:fd({mentions:$('#smen').value,hashtags:$('#stag').value})});$('#smen').value=r.mentions;$('#stag').value=r.hashtags;$('#smsg').textContent='Salvat.'};
 async function act(id,action){await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:$('#c'+id).value,when:$('#w'+id).value})});load()}
 function postCard(p){const edit=p.status==='pending';return `<div class="card post">
@@ -286,7 +304,7 @@ async function load(){
     $('#tot').innerHTML=Object.entries(r.totals).map(([k,v])=>`<div class="card"><div class="mut">TikTok · ${v.posts} postări</div><div class="big">${v.views.toLocaleString('ro-RO')}</div><div class="mut">vizualizări · ${v.comments} comentarii · ${v.shares} distribuiri</div></div>`).join('')||'<p class="mut">Rezultatele apar după primele postări publicate.</p>';
     const K={fmt:'Format',hook:'Tip hook',hour:'Ora',dur:'Durată (s)'};
     if(r.best.length)$('#best').innerHTML=r.best.map(x=>`<div>${K[x.kind]} <b>${esc(FMT[x.value]||x.value)}</b> — scor ${x.score} (${x.n} postări)</div>`).join('')}
-  if(on('t-set')){const s=await j('/api/settings');$('#smen').value=s.mentions;$('#stag').value=s.hashtags;$('#smsg').textContent=''}
+  if(on('t-set')){const s=await j('/api/settings');$('#smen').value=s.mentions;$('#stag').value=s.hashtags;$('#smsg').textContent='';keysUI(s)}
 }
 (async()=>{const br=await j('/api/brands');$('#brand').innerHTML=Object.entries(br).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('');$('#brand').onchange=load;load()})();
 </script>

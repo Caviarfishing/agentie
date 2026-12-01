@@ -394,7 +394,61 @@ def delete_clip(cid: int):
 
 @app.get("/api/settings", dependencies=[Depends(auth)])
 def get_settings():
-    return {"mentions": get_setting("mentions"), "hashtags": get_setting("hashtags")}
+    from .ai.brain import api_key
+    from .publish.networks import tiktok_app
+    k, sec = tiktok_app()
+    return {"mentions": get_setting("mentions"), "hashtags": get_setting("hashtags"),
+            "has_ai": bool(api_key()), "has_tt_app": bool(k and sec), "tiktok_user": get_setting("caviar_tiktok_user"),
+            "tiktok_redirect": _tt_redirect()}
+
+
+@app.post("/api/keys", dependencies=[Depends(auth)])
+def save_keys(anthropic_key: str = Form(""), tiktok_client_key: str = Form(""), tiktok_client_secret: str = Form("")):
+    """Cheile se salvează doar pe server (nu se afișează niciodată înapoi). Câmp gol = rămâne cea veche."""
+    for k, v in (("anthropic_key", anthropic_key), ("tiktok_client_key", tiktok_client_key),
+                 ("tiktok_client_secret", tiktok_client_secret)):
+        if v.strip():
+            set_setting(k, v.strip())
+    return get_settings()
+
+
+def _tt_redirect() -> str:
+    from .config import PUBLIC_URL
+    return (PUBLIC_URL or "").rstrip("/") + "/tiktok/callback"
+
+
+@app.get("/tiktok/connect", dependencies=[Depends(auth)])
+def tiktok_connect():
+    import base64
+    import urllib.parse
+    from .publish.networks import tiktok_app
+    key, _ = tiktok_app()
+    if not key:
+        raise HTTPException(400, "Pune întâi Client key și Client secret în Setări.")
+    state = secrets.token_urlsafe(16)
+    set_setting("tt_oauth", f"{state}:")
+    q = urllib.parse.urlencode({"client_key": key, "scope": "user.info.basic,video.publish,video.upload,video.list",
+                                "response_type": "code", "redirect_uri": _tt_redirect(), "state": state})
+    return RedirectResponse("https://www.tiktok.com/v2/auth/authorize/?" + q)
+
+
+@app.get("/tiktok/callback")
+def tiktok_callback(request: Request, code: str = "", state: str = "", error: str = "", error_description: str = ""):
+    from .publish.networks import tiktok_exchange, tiktok_user
+    if not _ok(request):
+        return RedirectResponse("/login")
+    st, _, verifier = get_setting("tt_oauth").partition(":")
+    if error or not code or not st or not secrets.compare_digest(state, st):
+        return HTMLResponse(f"<p style='font:18px system-ui;padding:20px'>Conectarea TikTok nu a mers: {error_description or error or 'cerere invalidă'}. "
+                            "<a href='/'>Înapoi</a></p>", 400)
+    j = tiktok_exchange(code, _tt_redirect(), verifier)
+    if not j.get("refresh_token"):
+        return HTMLResponse(f"<p style='font:18px system-ui;padding:20px'>TikTok a refuzat: {j.get('error_description') or j}. <a href='/'>Înapoi</a></p>", 400)
+    set_setting("caviar_tiktok_refresh", j["refresh_token"])
+    set_setting("tt_oauth", "")
+    u = tiktok_user(j.get("access_token", ""))
+    set_setting("caviar_tiktok_user", u.get("display_name", "conectat"))
+    return RedirectResponse("/?tiktok=ok")
 
 
 @app.post("/api/settings", dependencies=[Depends(auth)])

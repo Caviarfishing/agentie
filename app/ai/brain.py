@@ -24,11 +24,22 @@ Descrierea: 1-3 propoziții scurte, plus o întrebare care provoacă comentarii.
 """
 
 
+def api_key() -> str:
+    if ANTHROPIC_API_KEY:
+        return ANTHROPIC_API_KEY
+    try:
+        from ..db import get_setting
+        return get_setting("anthropic_key").strip()
+    except Exception:
+        return ""
+
+
 def _client():
-    if not ANTHROPIC_API_KEY:
+    key = api_key()
+    if not key:
         return None
     import anthropic
-    return anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+    return anthropic.Anthropic(api_key=key)
 
 
 def _ask(system: str, content, max_tokens=1500) -> dict | None:
@@ -116,7 +127,64 @@ def _avoid(avoid) -> str:
     return ("\nNu repeta și nu reformula aceste hook-uri folosite deja: " + "; ".join(avoid) + "\n") if avoid else ""
 
 
+DIRECTOR = """Ești regizorul de montaj al contului. Primești cadre din clipul brut, fiecare cu secunda lui (t=...),
+plus scorul de acțiune pe secunde și ce se aude. Uită-te atent la ce se întâmplă în fiecare cadru.
+1. Împarte clipul pe scene (început, sfârșit, ce se vede: pregătire, lansare, așteptare, trasă, luptă, mulinetă,
+   peștele la suprafață, mincior, captura ținută în mâini, cântar, eliberare, peisaj, reacție etc.).
+2. Alege momentele-cheie (secunda exactă) și cât de importante sunt (1-10). Momentele moarte (nimic nu se întâmplă,
+   imagine tremurată fără subiect, camera spre pământ) NU intră în montaj.
+3. Gândește montajul ca o poveste scurtă pentru TikTok (12-35 secunde): primele 2 secunde trebuie să oprească scroll-ul
+   (poți începe cu un flash din momentul cel mai tare, apoi povestea), tensiune la mijloc, răsplata (peștele) spre final.
+   Pentru fiecare bucată: start, end (secunde din clipul original), speed (1 normal, 0.5 slow-motion doar pe momente
+   spectaculoase și scurte), frame (normal | macro = detaliu strâns | reactie = prim-plan pe om | larg = tot cadrul),
+   text scurt pe ecran (max 6 cuvinte, opțional, doar unde ajută povestea).
+   Bucăți între 0.8 și 6 secunde. Nu repeta aceeași secundă de două ori, în afară de flash-ul de la început.
+4. Alege stilul de montaj potrivit: cinematic | comedy | actiune | documentar | emotional | viral."""
+
+
+def _frames_at(path: str, times: list[float]) -> list[dict]:
+    out = []
+    for t in times:
+        img = _frames(path, [t])
+        if img:
+            out += [{"type": "text", "text": f"t={t:.1f}s"}] + img
+    return out
+
+
+def direct(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict | None:
+    """Regizorul AI: vede clipul, îl împarte pe scene, alege momentele-cheie și planul de montaj."""
+    if not _client():
+        return None
+    d = an["duration"]
+    n = int(min(28, max(10, d / 1.5)))
+    times = sorted({round(d * (i + 0.5) / n, 1) for i in range(n)} | {round(an["best_t"], 1)})
+    step = an["step"]
+    sc = an["score"]
+    per_sec = [round(max(sc[int(t / step):int((t + 1) / step)] or [0]), 2) for t in range(int(d))]
+    content = _frames_at(path, times) + [{"type": "text", "text": (
+        f"Durata clipului: {d:.1f} s. Acțiune pe secunde (0-1): {per_sec}\n"
+        f"Ce se aude: {transcript[:1500] or '(fără vorbire)'}\n\n{DIRECTOR}\n\n{RULES}{_avoid(avoid)}{_angle()}\n"
+        "Răspunde DOAR cu JSON: {\"scenes\": [{\"start\": 0, \"end\": 0, \"what\": \"...\"}], "
+        "\"key_moments\": [{\"t\": 0, \"what\": \"...\", \"importance\": 1}], "
+        "\"plan\": {\"style\": \"...\", \"segments\": [{\"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\"}], "
+        "\"why\": \"de ce ai gândit montajul așa, o propoziție\"}, "
+        "\"description\": \"ce se vede, pe scurt\", "
+        "\"hooks\": [{\"text\": \"...\", \"style\": \"intrebare|curiozitate|afirmatie|numar|provocare\"} x5], "
+        "\"caption\": \"...\", \"hashtags\": [\"#...\"]}")}]
+    r = _ask(_system(brand), content, max_tokens=3000)
+    if r and r.get("plan", {}).get("segments") and r.get("hooks"):
+        return r
+    return None
+
+
 def video_ideas(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict:
+    r = direct(brand, path, an, transcript, avoid)
+    if r:
+        return r
+    return _video_ideas_simple(brand, path, an, transcript, avoid)
+
+
+def _video_ideas_simple(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict:
     d = an["duration"]
     frames = _frames(path, [d * 0.1, an["best_t"], d * 0.5, d * 0.85])
     prompt = (f"Acestea sunt cadre dintr-un clip de {d:.0f} secunde (momentul-cheie e la {an['best_t']} s). "

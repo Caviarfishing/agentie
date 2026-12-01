@@ -81,17 +81,48 @@ def _finish_once(e: Edit, name: str, words_by_src: dict | None) -> dict:
     return render(e, out)
 
 
-VIDEO_FMTS = ("teaser", "moment", "poveste")
+VIDEO_FMTS = ("regizor", "teaser", "moment", "poveste")
+
+
+def _plan_parts(src: str, an: dict, plan: dict, rnd: random.Random) -> list[Part]:
+    """Bucățile alese de regizorul AI, verificate (în limitele clipului, lungimi rezonabile)."""
+    d = an["duration"]
+    out = []
+    for k, sg in enumerate(plan.get("segments", [])[:14]):
+        try:
+            a, b = max(0.0, float(sg["start"])), min(d - 0.05, float(sg["end"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b - a < 0.6:
+            continue
+        b = min(b, a + 6.0)
+        sp = 0.5 if float(sg.get("speed", 1) or 1) < 0.9 else 1.0
+        if sp < 1:
+            b = min(b, a + 2.2)
+        fr = sg.get("frame", "normal")
+        fr = fr if fr in ("normal", "macro", "reactie", "larg") else "normal"
+        out.append(Part(src, a, b, speed=sp, frame=fr, text=str(sg.get("text", "") or "")[:40],
+                        zoom=1.1 if sp < 1 else (1.12 if k % 2 else 1.0), push=0.05,
+                        trans="cut" if k == 0 else rnd.choice(["auto", "cut", "auto"])))
+    return out
 
 
 def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook: dict, words=None,
-                  seed: int = 0, style: str = "auto", frame: str = "auto", look: str = "auto") -> dict:
+                  seed: int = 0, style: str = "auto", frame: str = "auto", look: str = "auto", plan: dict | None = None) -> dict:
     """O singură variantă. `seed` diferit = altă alegere de tăieturi, tranziții și zoom-uri (pentru Regenerează)."""
     rnd = random.Random(seed)
     words_by_src = {src: words} if words else None
     tag = f"_{seed}" if seed else ""
     name = f"{brand['key']}_{asset_id}_{fmt}{tag}"
-    if fmt == "teaser":
+    if fmt == "regizor":
+        # montajul gândit de AI după ce a văzut scenele
+        parts = _plan_parts(src, an, plan or {}, rnd)
+        if len(parts) < 2:
+            raise RuntimeError("Planul regizorului e incomplet")
+        if style == "auto" and (plan or {}).get("style") in STYLES:
+            style = plan["style"]
+        music = False
+    elif fmt == "teaser":
         # momentul-cheie în slow-motion, flash, apoi povestea cu tăieturi dinamice
         head = _slowmo_hook(src, an)
         rest = pick_segments(an, rnd.uniform(12, 18), avoid=(head[0].start - 1, head[0].end + 1), max_len=rnd.choice([3.0, 3.5, 4.0]))
@@ -121,11 +152,15 @@ def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook
 def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, words=None,
                    style: str = "auto", frame: str = "auto", look: str = "auto") -> list[dict]:
     hooks = ideas["hooks"]
+    plan = ideas.get("plan")
+    # cu regizor AI: varianta lui + două alternative; fără: cele trei formate clasice
+    fmts = ("regizor", "teaser", "moment") if plan else ("teaser", "moment", "poveste")
     out, errs = [], []
-    for i, f in enumerate(VIDEO_FMTS):   # o variantă care pică nu le strică pe celelalte
+    for i, f in enumerate(fmts):   # o variantă care pică nu le strică pe celelalte
         try:
             out.append(video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words, seed=i * 7 + 1,
-                                     style=style, frame=frame, look=look))
+                                     style=style if (f != "regizor" or style != "auto") else "auto",
+                                     frame=frame, look=look, plan=plan))
         except Exception as e:
             log.error("Varianta %s a eșuat: %s", f, str(e)[:500])
             errs.append(str(e))

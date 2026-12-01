@@ -518,12 +518,16 @@ def clip_text(cid: int, previous: str = Form("")):
     if a and a.analysis:
         try:
             d = _json.loads(a.analysis)
-            desc = (d.get("ideas") or {}).get("description", "") or d.get("description", "")
+            _i = d.get("ideas") or {}
+            desc = (_i.get("description", "") + " Scene: " + "; ".join(str(x.get("what", "")) for x in _i.get("scenes", [])[:8])).strip()
+            desc = desc or d.get("description", "")
             tr = d.get("transcript", "")
         except ValueError:
             pass
+    with session() as s:
+        prev = [p.caption for p in s.exec(select(Post).where(Post.brand == c.brand).order_by(Post.id.desc()).limit(6)).all()]
     r = brain.post_text(get_brand(c.brand), c.hook, c.fmt, desc, tr, get_setting("mentions").split(),
-                        get_setting("hashtags").split(), previous)
+                        get_setting("hashtags").split(), "\n---\n".join([previous] + prev)[:1500])
     return {"text": r["text"], "hashtags": " ".join(r["hashtags"]), "mentions": " ".join(r["mentions"]),
             "when": _suggest_time(c.brand)}
 

@@ -297,8 +297,10 @@ def post_text(brand: dict, clip_hook: str, fmt: str, description: str, transcrip
               f"Hashtagurile preferate ale contului: {' '.join(my_hashtags) or '(niciunul)'}\n"
               f"Conturile pe care le poți menționa (DOAR din lista asta, sau niciunul): {' '.join(my_mentions) or '(niciunul)'}\n"
               + (f"Texte folosite deja, pe care NU le repeta și nu le reformula: {previous}\n" if previous else "") + _angle() +
-              "Scrie descrierea postării: 1-3 propoziții scurte, naturale, care continuă hook-ul (nu îl repetă), "
-              "plus o întrebare la final care provoacă comentarii. Fără linkuri, fără aplicații, fără promisiuni false.\n"
+              "Scrie descrierea postării ca un pescar adevărat care povestește: 2-4 propoziții coerente, legate de ce se vede "
+              "în clip (ce s-a întâmplat, cum a fost lupta sau momentul, un detaliu concret), care continuă hook-ul fără să-l "
+              "repete, apoi o întrebare logică, legată de clip, care provoacă răspunsuri (nu întrebări generice). "
+              "Fără clișee goale de tip „momente de neuitat”, fără linkuri, fără aplicații, fără cifre inventate.\n"
               "Alege 5-8 hashtaguri: întâi din cele preferate potrivite clipului, apoi câteva specifice (română + engleză).\n"
               "Alege 0-2 mențiuni din listă, doar dacă au legătură cu clipul.\n"
               "JSON: {\"text\": \"...\", \"hashtags\": [\"#...\"], \"mentions\": [\"@...\"]}")
@@ -310,12 +312,61 @@ def post_text(brand: dict, clip_hook: str, fmt: str, description: str, transcrip
         return r
     tags = list(dict.fromkeys(my_hashtags + brand["hashtags"]))[:8]
     import random as _r
-    q = _r.choice(["Ce ai fi făcut tu?", "Cât crezi că are?", "Ai prins vreodată așa ceva?", "Tu unde pescuiești la crap?",
-                   "Pe ce momeală ai fi mers?", "Cât ai fi rezistat?", "Scrie-mi recordul tău 👇", "Noapte sau zi pentru crap?",
-                   "Eliberezi sau păstrezi?", "Ce ai schimba la montura mea?"])
-    lead = _r.choice(["", "Delta nu dezamăgește. ", "Încă o zi pe apă. ", "Așa se termină răbdarea. ", "Momente care rămân. "])
     _r.shuffle(tags)
-    return {"text": f"{lead}{q}".strip(), "hashtags": tags, "mentions": my_mentions[:2]}
+    return {"text": _human_text(fmt, clip_hook, previous), "hashtags": tags, "mentions": my_mentions[:2]}
+
+
+# ---- descrieri fără AI: compuse din bucăți, potrivite formatului, mereu altele ----
+_OPEN = {
+    "lupta": ["Am stat ore întregi fără niciun semn, iar apoi alarma a țipat în plină liniște.",
+              "Totul părea o zi liniștită pe apă, până când firul a început să plece încet spre larg.",
+              "Era ultima lansare înainte să strângem, și exact atunci a venit trasa.",
+              "Delta te pune la încercare: vânt, curent, nopți lungi. Iar uneori te răsplătește.",
+              "Nu-l vedeam, dar după cum trăgea știam că nu e un pește obișnuit.",
+              "Ne pregăteam de cafea când mulineta a început să cânte."],
+    "liniste": ["Sunt dimineți în Deltă care merită fiecare oră de somn pierdută.",
+                "Liniștea de pe apă, ceața și primele raze. Pentru momentele astea venim aici.",
+                "Nu e doar pescuit. E apa, e liniștea, e locul în care uiți de tot restul.",
+                "Ore întregi de așteptare, dar cu priveliștea asta nimeni nu se plânge."],
+    "recap": ["Un sezon întreg în câteva secunde: nopți, așteptare, trase și capturi pe care nu le uităm.",
+              "Am strâns cele mai tari momente de pe apă de luna asta.",
+              "Așa a arătat sezonul nostru în Deltă: multă răbdare și câteva momente de adrenalină pură."],
+}
+_MID = ["Mulineta a pierdut fir de câteva ori și am crezut că se termină cu o pierdere.",
+        "Lupta a durat mai mult decât mă așteptam, iar la mal a mai dat o ultimă fugă.",
+        "Am lucrat încet, fără grabă, ca să nu forțez cârligul.",
+        "Când a ieșit prima dată la suprafață, ne-am uitat unul la altul fără să zicem nimic.",
+        "Montura a ținut, minciorul a fost la locul lui și restul se vede în clip.",
+        "Momeala a stat pe fund ore bune până a venit el."]
+_Q = ["Tu cât crezi că avea? Scrie greutatea în comentarii și vedem cine e cel mai aproape.",
+      "Tu ai fi forțat sau l-ai fi lăsat să obosească singur?",
+      "Pe ce momeală ai fi mers tu în situația asta?",
+      "Care a fost cea mai lungă luptă pe care ai avut-o cu un crap?",
+      "Pescuiești mai mult ziua sau noaptea? Unde ai avut cele mai bune rezultate?",
+      "Eliberezi peștii mari sau îi păstrezi? Spune-ne de ce.",
+      "Ce ai fi schimbat la montura asta?",
+      "Ai pescuit vreodată în Deltă? Povestește-ne cea mai tare ieșire a ta.",
+      "Cât timp ai fi rezistat tu în așteptare fără nicio trasă?",
+      "Care e captura ta record? Scrie-o mai jos 👇"]
+_END = ["", "", "Urmărește pentru mai multe ieșiri din Deltă.", "Mai multe capturi vin în curând.",
+        "Salvează clipul dacă îți place pescuitul la crap."]
+
+
+def _human_text(fmt: str, hook: str, previous: str = "") -> str:
+    import random as _r
+    used = (previous or "").lower()
+    def pick(pool):
+        fresh = [x for x in pool if x[:40].lower() not in used]
+        return _r.choice(fresh or pool)
+    kind = "recap" if fmt in ("recap", "film", "poveste-multi") else ("liniste" if fmt in ("poze",) else "lupta")
+    parts = [pick(_OPEN[kind])]
+    if kind == "lupta" and _r.random() < 0.8:
+        parts.append(pick(_MID))
+    parts.append(pick(_Q))
+    end = _r.choice(_END)
+    if end:
+        parts.append(end)
+    return " ".join(parts)
 
 
 def platform_caption(brand: dict, base_caption: str, hashtags: list[str], platform: str) -> str:

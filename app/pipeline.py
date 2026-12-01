@@ -260,7 +260,9 @@ def auto_post(clip_id: int, when: str = "") -> None:
     if a and a.analysis:
         try:
             d = json.loads(a.analysis)
-            desc = (d.get("ideas") or {}).get("description", "")
+            _i = d.get("ideas") or {}
+            desc = (_i.get("description", "") + " Scene: " + "; ".join(str(x.get("what", "")) for x in _i.get("scenes", [])[:8])).strip()
+            desc = desc
             tr = d.get("transcript", "")
         except (ValueError, AttributeError):
             pass

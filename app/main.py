@@ -249,6 +249,20 @@ def admin_requeue(tok: str):
     return {"requeued": len(rows)}
 
 
+@app.get("/admin/{tok}/retry_posts")
+def admin_retry_posts(tok: str):
+    """Postările căzute revin la programat (pleacă la următorul minut)."""
+    _admin(tok)
+    with session() as s:
+        rows = s.exec(select(Post).where(Post.status == "failed")).all()
+        for p in rows:
+            p.status, p.error = "approved", ""
+            p.scheduled_at = datetime.utcnow()
+            s.add(p)
+        s.commit()
+    return {"retried": len(rows)}
+
+
 @app.get("/admin/{tok}/retry_errors")
 def admin_retry(tok: str):
     """Reia montajul pentru fișierele cu eroare."""

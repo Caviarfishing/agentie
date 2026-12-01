@@ -65,7 +65,10 @@ def tiktok_publish(brand: str, path: str, caption: str) -> str:
     tok = _tiktok_token(brand)
     h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"}
     info = httpx.post(f"{TT}/post/publish/creator_info/query/", headers=h, timeout=30).json()["data"]
-    privacy = "PUBLIC_TO_EVERYONE" if "PUBLIC_TO_EVERYONE" in info.get("privacy_level_options", []) else "SELF_ONLY"
+    from ..db import get_setting
+    # până aprobă TikTok aplicația (audit), postările pot fi doar private („Doar eu”)
+    audited = get_setting("tiktok_audited") == "1"
+    privacy = "PUBLIC_TO_EVERYONE" if audited and "PUBLIC_TO_EVERYONE" in info.get("privacy_level_options", []) else "SELF_ONLY"
     size = os.path.getsize(path)
     chunk = min(size, 10_000_000)
     count = max(1, size // chunk)

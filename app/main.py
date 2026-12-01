@@ -320,7 +320,39 @@ def assets(brand: str):
     with session() as s:
         rows = s.exec(select(Asset).where(Asset.brand == brand).order_by(Asset.id.desc()).limit(30)).all()
     return [{"id": a.id, "kind": a.kind, "status": a.status, "error": a.error,
-             "name": Path(a.path).name if a.path else a.text[:40], "created": a.created.isoformat()} for a in rows]
+             "name": Path(a.path).name if a.path else a.text[:40], "created": a.created.isoformat(),
+             "thumb": f"/media/thumb/{a.id}.jpg" if a.path else "", "url": f"/media/{a.id}" if a.path else "",
+             "text": a.text[:120] if a.kind == "phrase" else ""} for a in rows]
+
+
+@app.get("/media/thumb/{aid}.jpg", dependencies=[Depends(auth)])
+def media_thumb(aid: int):
+    """Miniatura materialului încărcat (se face o singură dată)."""
+    import subprocess
+    with session() as s:
+        a = s.get(Asset, aid)
+    if not a or not a.path or not os.path.exists(a.path):
+        raise HTTPException(404)
+    d = DATA / "thumbs"
+    d.mkdir(exist_ok=True)
+    t = d / f"{aid}.jpg"
+    if not t.exists():
+        ss = [] if a.kind == "photo" else ["-ss", "1"]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *ss, "-i", a.path, "-frames:v", "1", "-vf", "scale=240:-2",
+                        "-q:v", "4", str(t)], timeout=60)
+    if not t.exists():
+        raise HTTPException(404)
+    return FileResponse(t, headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/media/{aid}", dependencies=[Depends(auth)])
+def media_file(aid: int):
+    """Materialul original, ca să-l poți vedea înainte să faci clipuri noi din el."""
+    with session() as s:
+        a = s.get(Asset, aid)
+    if not a or not a.path or not os.path.exists(a.path):
+        raise HTTPException(404)
+    return FileResponse(a.path)
 
 
 def _clip_json(c: Clip):

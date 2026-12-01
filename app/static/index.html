@@ -47,6 +47,8 @@ nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
 .opts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.opt{min-height:36px;padding:6px 12px;border-radius:999px;background:#1B3150;color:#cbd5e1;border:1px solid #2a456b;font-size:14px;font-weight:600}
 .opt.on{background:var(--acc);color:#0b1a2e;border-color:var(--acc)}details.pref{background:#13263F;border-radius:14px;padding:10px 12px;margin:8px 0}details.pref summary{font-weight:700;min-height:32px;display:flex;align-items:center}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;background:#12392d;color:#d1fae5;padding:12px 14px;border-radius:12px;font-weight:600;text-align:center}
+.ath{position:relative;width:84px;height:112px;flex:0 0 84px;border-radius:12px;overflow:hidden;background:#000;border:0;padding:0}
+.ath img{width:100%;height:100%;object-fit:cover;display:block}.ath span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;text-shadow:0 2px 8px #000}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
 .sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -151,7 +153,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
 <div id="rs-cnt-w" hidden><label>Câte clipuri noi</label><div class="opts" id="rs-cnt"></div></div>
 <div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
-<dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video></dialog>
+<dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video><img id="di" alt="" hidden style="max-width:96vw;max-height:80vh;display:block"></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
   <button data-t="t-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Noi <span id="cntn"></span></button>
@@ -198,7 +200,8 @@ window.addEventListener('popstate',e=>{
   if(st.root){history.pushState({t:'t-up'},'');show('t-up');return}
   if(st.t!=='t-post')$('#pv').pause();
   show(st.t)});
-function play(u){$('#dv').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal();$('#dv').play()}
+function showImg(u){$('#dv').hidden=true;$('#di').hidden=false;$('#di').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal()}
+function play(u){$('#dv').hidden=false;$('#di').hidden=true;$('#dv').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal();$('#dv').play()}
 $('#dlg').onclick=e=>{if(e.target.id==='dlg')history.back()};
 $('#dlgX').onclick=()=>history.back();
 $('#dv').addEventListener('click',e=>{const v=$('#dv');const r=v.getBoundingClientRect();if(e.clientY>r.bottom-70)return;e.preventDefault();v.paused?v.play():v.pause()});
@@ -325,7 +328,13 @@ async function load(){
   $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
   const on=id=>$('#'+id).classList.contains('on');
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
-    $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3;overflow:hidden;text-overflow:ellipsis">${x.kind==='photo'?'🖼️':x.kind==='phrase'?'✍️':'🎬'} ${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.status==='done'?`<button class="btn sec sm" style="flex:0 0 auto" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
+    $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" style="display:flex;gap:12px;align-items:center">
+      ${x.thumb?`<button class="ath" onclick="${x.kind==='photo'?`showImg('${x.url}')`:`play('${x.url}')`}" aria-label="Vezi materialul"><img src="${x.thumb}" alt="" loading="lazy">${x.kind==='video'?'<span>▶</span>':''}</button>`:`<div class="ath" style="display:flex;align-items:center;justify-content:center;font-size:28px">✍️</div>`}
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+        <span class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.kind==='photo'?'Poză':x.kind==='phrase'?'Idee: '+esc(x.text):'Clip video'} · ${new Date(x.created+'Z').toLocaleDateString('ro-RO',{day:'numeric',month:'short'})}</span>
+        <span class="chip ${x.status}" style="align-self:flex-start">${ST[x.status]||x.status}</span>
+        ${x.status==='done'?`<button class="btn sec sm" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}
+        ${x.error?`<div class="mut" style="color:var(--bad)">${esc(x.error).slice(0,200)}</div>`:''}</div></div>`).join(''):'<p class="mut">Nimic încă.</p>';
     if(a.some(x=>x.status==='new'||x.status==='processing'))poll=setTimeout(load,8000)}
   if(on('t-new')){$('#newc').innerHTML=nw.map(c=>clipCard(c,'new')).join('')||'<p class="mut">Niciun clip nou. Încarcă materiale în prima filă.</p>';wire($('#newc'));
     if(nw.some(c=>c.status==='regenerare'))poll=setTimeout(load,10000)}

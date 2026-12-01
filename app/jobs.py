@@ -36,6 +36,8 @@ def _worker():
         try:
             if kind == "asset":
                 pipeline.process_asset(*args)
+            elif kind == "regen":
+                pipeline.regenerate_clip(*args)
             elif kind == "batch":
                 pipeline.process_batch(*args)
                 notify("Clipuri noi gata", "Agentul a terminat montajele. Intră să le vezi.")

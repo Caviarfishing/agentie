@@ -1,11 +1,16 @@
-"""Editorul automat: din materialele tale face mai multe variante, fiecare cu alt format și alt hook (ca agentul să învețe ce merge)."""
+"""Editorul automat: din materialele tale face mai multe variante, fiecare cu alt format și alt hook (ca agentul să învețe ce merge).
+Montaj de tip profesionist: slow-motion pe momentul-cheie, punch-in-uri alternate, mișcare de cameră, tranziții cu whoosh."""
 import random
 from pathlib import Path
 
+import numpy as np
+
 from ..config import MUSIC, OUT
 from .analyze import best_window, pick_segments
-from .render import Edit, Part, render
+from .render import TRANS_CYCLE, Edit, Part, render, timeline
 from .transcribe import subs_for
+
+IMG = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def _music(brand_key: str) -> str:
@@ -13,95 +18,133 @@ def _music(brand_key: str) -> str:
     return str(random.choice(files)) if files else ""
 
 
-def _edit(brand, parts, hook, words_by_src=None, with_music=False):
-    e = Edit(parts=parts, hook=hook["text"], cta=brand["cta"], brand_tag=brand["cta_short"], accent=brand["accent"],
-             music=_music(brand["key"]) if with_music else "")
-    return e
+def _peak(an: dict, a: float, b: float) -> float:
+    """Secunda cu cea mai multă acțiune dintr-un interval."""
+    sc = np.array(an["score"])
+    st = an["step"]
+    i0, i1 = int(a / st), max(int(a / st) + 1, int(b / st))
+    return round((i0 + int(np.argmax(sc[i0:i1]))) * st, 2)
+
+
+def _slowmo_hook(src: str, an: dict) -> list[Part]:
+    """Primele secunde: momentul-cheie în slow-motion, cu zoom (din video 60 fps iese curat)."""
+    t0, t1 = best_window(an, 3)
+    pk = _peak(an, t0, t1)
+    s = max(0.0, pk - 0.8)
+    return [Part(src, s, min(an["duration"], s + 1.6), speed=0.5, zoom=1.1, push=0.05)]
+
+
+def _story(src: str, segs, first_trans="fadewhite", rnd: random.Random | None = None) -> list[Part]:
+    """Bucățile vii, cu punch-in alternat (efect de „jump cut”) și mișcare lentă de cameră."""
+    rnd = rnd or random.Random(0)
+    flip = rnd.random() < 0.5
+    cyc = TRANS_CYCLE[:]
+    rnd.shuffle(cyc)
+    out = []
+    for k, (s, e) in enumerate(segs):
+        odd = (k % 2 == 1) ^ flip
+        out.append(Part(src, s, e, zoom=1.12 if odd else 1.0, push=0.0 if odd else 0.05,
+                        trans=first_trans if k == 0 else cyc[k % len(cyc)]))
+    return out
+
+
+def _edit(brand, parts, hook, with_music=False):
+    return Edit(parts=parts, hook=hook["text"], cta=brand["cta"], brand_tag=brand["cta_short"], accent=brand["accent"],
+                music=_music(brand["key"]) if with_music else "")
 
 
 def _finish(e: Edit, name: str, words_by_src: dict | None) -> dict:
-    # timeline e nevoie pentru subtitrări: îl calculăm înainte de randare
-    t, tl = 0.0, []
-    for p in e.parts:
-        tl.append((t, t + p.length))
-        t += p.length
+    tl, _ = timeline(e.parts)
     if words_by_src:
         subs = []
         for src, words in words_by_src.items():
-            idx = [i for i, p in enumerate(e.parts) if p.src == src]
+            idx = [i for i, p in enumerate(e.parts) if p.src == src and p.speed == 1.0]
             subs += subs_for(words, [e.parts[i] for i in idx], [tl[i] for i in idx])
-        # nu suprapunem subtitrările peste hook și peste final
-        total = t
-        e.subtitles = [s for s in subs if s[0] >= e.hook_secs - 0.2 and s[1] <= total - 2.4]
+        e.subtitles = sorted(subs, key=lambda s: s[0])
     out = str(OUT / f"{name}.mp4")
     return render(e, out)
 
 
+VIDEO_FMTS = ("teaser", "moment", "poveste")
+
+
+def video_variant(fmt: str, brand: dict, asset_id: int, src: str, an: dict, hook: dict, words=None,
+                  seed: int = 0) -> dict:
+    """O singură variantă. `seed` diferit = altă alegere de tăieturi, tranziții și zoom-uri (pentru Regenerează)."""
+    rnd = random.Random(seed)
+    words_by_src = {src: words} if words else None
+    tag = f"_{seed}" if seed else ""
+    name = f"{brand['key']}_{asset_id}_{fmt}{tag}"
+    if fmt == "teaser":
+        # momentul-cheie în slow-motion, flash, apoi povestea cu tăieturi dinamice
+        head = _slowmo_hook(src, an)
+        rest = pick_segments(an, rnd.uniform(12, 18), avoid=(head[0].start - 1, head[0].end + 1), max_len=rnd.choice([3.0, 3.5, 4.0]))
+        parts = head + _story(src, rest, first_trans=rnd.choice(["fadewhite", "zoomin"]), rnd=rnd)
+        music = False
+    elif fmt == "moment":
+        # momentul-cheie cu „speed ramp”: normal → slow-motion pe vârf → normal
+        m0, m1 = best_window(an, rnd.choice([7, 8, 9]))
+        pk = _peak(an, m0, m1)
+        a, b = max(m0, pk - 0.7), min(m1, pk + 0.7)
+        parts = [Part(src, m0, a, push=0.04), Part(src, a, b, speed=0.5, zoom=rnd.choice([1.1, 1.15]), trans="cut"),
+                 Part(src, b, m1, push=0.04, trans="cut")]
+        parts = [p for p in parts if p.end - p.start > 0.3]
+        music = True
+    else:
+        # părțile vii, în ordine, fără timpi morți, cu tranziții
+        segs = pick_segments(an, rnd.uniform(18, 25), max_len=rnd.choice([3.0, 3.5, 4.0]))
+        parts = _story(src, segs, first_trans="fade", rnd=rnd)
+        music = False
+    r = _finish(_edit(brand, parts, hook, with_music=music), name, words_by_src)
+    return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"]}
+
+
 def video_variants(brand: dict, asset_id: int, src: str, an: dict, ideas: dict, words=None) -> list[dict]:
     hooks = ideas["hooks"]
-    words_by_src = {src: words} if words else None
-    res = []
-    # 1) TEASER: cel mai tare moment în primele 3 secunde, apoi povestea
-    t0, t1 = best_window(an, 3)
-    rest = pick_segments(an, 16, avoid=(t0, t1))
-    parts = [Part(src, t0, t1, zoom=1.12)] + [Part(src, s, e) for s, e in rest]
-    r = _finish(_edit(brand, parts, hooks[0]), f"{brand['key']}_{asset_id}_teaser", words_by_src)
-    res.append({**r, "fmt": "teaser", "hook": hooks[0]["text"], "hook_style": hooks[0]["style"]})
-    # 2) MOMENT: doar momentul-cheie, scurt, se revede în buclă
-    m0, m1 = best_window(an, 8)
-    parts = [Part(src, m0, m1)]
-    r = _finish(_edit(brand, parts, hooks[1 % len(hooks)], with_music=True), f"{brand['key']}_{asset_id}_moment", words_by_src)
-    res.append({**r, "fmt": "moment", "hook": hooks[1 % len(hooks)]["text"], "hook_style": hooks[1 % len(hooks)]["style"]})
-    # 3) POVESTE: părțile vii, în ordine, fără timpi morți
-    segs = pick_segments(an, 24)
-    parts = [Part(src, s, e) for s, e in segs]
-    r = _finish(_edit(brand, parts, hooks[2 % len(hooks)]), f"{brand['key']}_{asset_id}_poveste", words_by_src)
-    res.append({**r, "fmt": "poveste", "hook": hooks[2 % len(hooks)]["text"], "hook_style": hooks[2 % len(hooks)]["style"]})
-    return res
+    return [video_variant(f, brand, asset_id, src, an, hooks[i % len(hooks)], words) for i, f in enumerate(VIDEO_FMTS)]
 
 
-def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None) -> dict:
-    """Mai multe clipuri din aceeași ieșire (lupta → captura → eliberarea) într-o singură poveste."""
-    per = max(5.0, 24.0 / len(items))
-    parts = []
-    for k, (src, an) in enumerate(items):
-        if k == 0:
-            t0, t1 = best_window(an, 2.5)
-            parts.append(Part(src, t0, t1, zoom=1.1))
-        for s, e in pick_segments(an, per, max_len=3.0):
-            parts.append(Part(src, s, e))
+def story_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: dict, words_by_src=None, seed: int = 0) -> dict:
+    """Colaj din mai multe clipuri ale aceleiași ieșiri (lupta → captura → eliberarea) într-o singură poveste."""
+    rnd = random.Random(seed)
+    per = max(5.0, rnd.uniform(18, 25) / len(items))
+    parts = _slowmo_hook(*items[rnd.choice([-1, 0]) if seed else -1])  # începe cu cel mai tare moment
+    for src, an in items:
+        parts += _story(src, pick_segments(an, per, max_len=rnd.choice([2.5, 3.0, 3.5])),
+                        first_trans="fadewhite" if len(parts) == 1 else "zoomin", rnd=rnd)
     r = _finish(_edit(brand, parts, hook), name, words_by_src)
     return {**r, "fmt": "poveste-multi", "hook": hook["text"], "hook_style": hook["style"]}
 
 
-def photo_variant(brand: dict, name: str, photos: list[str], hook: dict, lines: list[str] | None = None) -> dict:
-    """Poze → clip cu mișcare (zoom lent), text pe fiecare cadru și final cu îndemn."""
+def photo_variant(brand: dict, name: str, photos: list[str], hook: dict, lines: list[str] | None = None, seed: int = 0) -> dict:
+    """Poze → clip cu mișcare de cameră, tranziții și text animat."""
     lines = lines or []
+    if seed:
+        photos = photos[:]
+        random.Random(seed).shuffle(photos)
     parts = []
     for i, ph in enumerate(photos):
-        parts.append(Part(ph, dur=3.2 if i else 3.6, kenburns="in" if i % 2 == 0 else "out",
+        parts.append(Part(ph, dur=3.4, kenburns="in" if i % 2 == 0 else "out",
                           text=lines[i] if i < len(lines) else ""))
-    parts.append(Part(photos[0], dur=2.6, kenburns="out"))  # sub ecranul final
-    e = _edit(brand, parts, hook, with_music=True)
-    r = _finish(e, name, None)
+    parts.append(Part(photos[0], dur=2.8, kenburns="out", trans="fade"))  # sub ecranul final
+    r = _finish(_edit(brand, parts, hook, with_music=True), name, None)
     return {**r, "fmt": "poze", "hook": hook["text"], "hook_style": hook["style"]}
 
 
-def slides_variant(brand: dict, name: str, broll: list[tuple[str, float, float]], hook: dict, slides: list[str], fmt: str) -> dict:
-    """Fraze sau date (nivelul Dunării etc.) → text mare peste imagini din biblioteca brandului."""
-    def _img(p):
-        return Path(p).suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
-    # primul cadru poartă doar hook-ul, apoi câte un cadru pe frază
+def slides_variant(brand: dict, name: str, broll: list[tuple[str, float, float]], hook: dict, slides: list[str], fmt: str, seed: int = 0) -> dict:
+    """Fraze sau date → text mare animat peste imagini din biblioteca brandului."""
+    if seed:
+        broll = broll[:]
+        random.Random(seed).shuffle(broll)
+    def part(src, s, e, length, **kw):
+        if Path(src).suffix.lower() in IMG:
+            return Part(src, dur=length, **kw)
+        return Part(src, s, min(e, s + length), **{k: v for k, v in kw.items() if k != "kenburns"})
     s0, a0, b0 = broll[0]
-    parts = [Part(s0, dur=2.8) if _img(s0) else Part(s0, a0, min(b0, a0 + 2.8), zoom=1.08)]
+    parts = [part(s0, a0, b0, 2.8, zoom=1.08)]
     for i, text in enumerate(slides):
         src, s, e = broll[(i + 1) % len(broll)]
-        if Path(src).suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
-            parts.append(Part(src, dur=3.0, kenburns="in" if i % 2 == 0 else "out", text=text))
-        else:
-            parts.append(Part(src, s, min(e, s + 3.0), text=text))
-    src, s, e = broll[0]
-    parts.append(Part(src, dur=2.6) if src.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else Part(src, s, min(e, s + 2.6)))
-    e_ = _edit(brand, parts, hook, with_music=True)
-    r = _finish(e_, name, None)
+        parts.append(part(src, s, e, 3.0, text=text, kenburns="in" if i % 2 == 0 else "out"))
+    parts.append(part(s0, a0, b0, 2.6, trans="fade"))
+    r = _finish(_edit(brand, parts, hook, with_music=True), name, None)
     return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"]}

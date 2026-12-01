@@ -69,7 +69,8 @@ def plan_day(brand_key: str, day: datetime | None = None) -> list[Post]:
     stats = learn(brand_key)
     created = []
     with session() as s:
-        clips = s.exec(select(Clip).where(Clip.brand == brand_key)).all()
+        # agentul programează doar din galeria ta de clipuri aprobate
+        clips = [c for c in s.exec(select(Clip).where(Clip.brand == brand_key, Clip.status == "aprobat")).all() if c.path]
         posted = {(p.clip_id, p.platform) for p in s.exec(select(Post).where(Post.brand == brand_key,
                                                                               Post.status != "rejected")).all()}
         start = datetime(day.year, day.month, day.day, tzinfo=tz)

@@ -11,7 +11,7 @@ from .ai import brain
 from .config import brand as get_brand
 from .db import Asset, Clip, session
 from .video.analyze import analyze, best_window
-from .video.editor import photo_variant, slides_variant, story_variant, video_variants
+from .video.editor import VIDEO_FMTS, photo_variant, slides_variant, story_variant, video_variant, video_variants
 from .video.transcribe import transcribe
 
 log = logging.getLogger(__name__)
@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 def _save_clips(brand_key: str, asset_id, results: list[dict], ideas: dict):
     with session() as s:
         for r in results:
+            if not ideas.get("caption") and r.get("caption"):
+                ideas = {**ideas, "caption": r["caption"]}
             s.add(Clip(brand=brand_key, asset_id=asset_id, path=r["path"], thumb=r["thumb"], duration=r["duration"],
                        hook=r["hook"], hook_style=r["hook_style"], fmt=r["fmt"],
                        caption=ideas.get("caption", ""), hashtags=" ".join(ideas.get("hashtags", []))))
@@ -116,3 +118,82 @@ def daily_data_clip(brand_key: str):
     from datetime import date
     r = slides_variant(b, f"{brand_key}_date_{date.today().isoformat()}", broll, sc["hook"], sc["slides"], "date")
     _save_clips(brand_key, None, [r], sc)
+
+
+def remove_clip(clip_id: int):
+    """Șterge fișierele clipului și postările lui nepublicate; păstrează rândul doar dacă a fost publicat (statistici)."""
+    import os
+    from .db import Post
+    with session() as s:
+        c = s.get(Clip, clip_id)
+        if not c:
+            return
+        for f in (c.path, c.thumb):
+            if f and os.path.exists(f):
+                os.remove(f)
+        published = False
+        for p in s.exec(select(Post).where(Post.clip_id == clip_id)).all():
+            if p.status == "published":
+                published = True
+            else:
+                s.delete(p)
+        if published:
+            c.path, c.thumb, c.status = "", "", "sters"
+            s.add(c)
+        else:
+            s.delete(c)
+        s.commit()
+
+
+def regenerate_clip(clip_id: int):
+    """Regenerează: altă variantă din același material (alt hook, alte tăieturi, tranziții, zoom-uri). Cea veche dispare."""
+    with session() as s:
+        c = s.get(Clip, clip_id)
+        a = s.get(Asset, c.asset_id) if c and c.asset_id else None
+    if not c:
+        return
+    b = get_brand(c.brand)
+    seed = random.randint(1, 10 ** 6)
+    avoid = [c.hook]
+    try:
+        if c.fmt in VIDEO_FMTS and a and a.analysis:
+            d = json.loads(a.analysis)
+            ideas = brain.video_ideas(b, a.path, d["an"], d.get("transcript", ""), avoid=avoid)
+            hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
+            r = video_variant(c.fmt, b, a.id, a.path, d["an"], hook, seed=seed)
+        elif c.fmt == "poveste-multi" and a:
+            with session() as s:
+                vids = [v for v in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "video",
+                                                              Asset.status == "done")).all()]
+            data = [json.loads(v.analysis) for v in vids]
+            hooks = [h for h in data[0]["ideas"]["hooks"] if h["text"] != c.hook] or brain._fallback_hooks(b)
+            ideas = data[0]["ideas"]
+            r = story_variant(b, f"{c.brand}_{a.batch}_poveste_{seed}", [(v.path, x["an"]) for v, x in zip(vids, data)],
+                              random.choice(hooks), seed=seed)
+        elif c.fmt == "poze" and a:
+            with session() as s:
+                photos = [p.path for p in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "photo")).all()]
+            ideas = brain.photo_ideas(b, photos, avoid=avoid)
+            hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
+            r = photo_variant(b, f"{c.brand}_{a.batch}_poze_{seed}", photos, hook, ideas.get("lines"), seed=seed)
+        elif c.fmt == "fraza" and a:
+            ideas = brain.phrase_script(b, a.text, avoid=avoid)
+            r = slides_variant(b, f"{c.brand}_{a.id}_fraza_{seed}", library(c.brand), ideas["hook"], ideas["slides"], "fraza", seed=seed)
+        else:
+            _set_clip(clip_id, status="nou")
+            return
+        _save_clips(c.brand, c.asset_id, [r], ideas)
+        remove_clip(clip_id)
+    except Exception:
+        log.error(traceback.format_exc())
+        _set_clip(clip_id, status="nou")
+
+
+def _set_clip(clip_id, **kw):
+    with session() as s:
+        c = s.get(Clip, clip_id)
+        if c:
+            for k, v in kw.items():
+                setattr(c, k, v)
+            s.add(c)
+            s.commit()

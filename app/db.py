@@ -37,7 +37,14 @@ class Clip(SQLModel, table=True):
     fmt: str = ""                  # teaser | moment | poveste | poze | fraza | date
     caption: str = ""
     hashtags: str = ""
+    status: str = "nou"            # nou (propus) | aprobat (în galerie) | regenerare (se reface)
     created: NaiveDatetime = Field(default_factory=datetime.utcnow)
+
+
+class Setting(SQLModel, table=True):
+    """Setările tale: mențiuni și hashtaguri preferate etc."""
+    key: str = Field(primary_key=True)
+    value: str = ""
 
 
 class Post(SQLModel, table=True):
@@ -62,6 +69,30 @@ class Post(SQLModel, table=True):
 
 def init_db():
     SQLModel.metadata.create_all(engine)
+    # coloane noi în tabele existente (actualizări fără să pierzi datele)
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as con:
+        for table, cols in SQLModel.metadata.tables.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            for c in cols.columns:
+                if c.name not in have:
+                    default = c.default.arg if c.default is not None and not callable(c.default.arg) else ""
+                    con.execute(text(f"ALTER TABLE {table} ADD COLUMN {c.name} VARCHAR DEFAULT '{default}'"))
+
+
+def get_setting(key: str, default: str = "") -> str:
+    with session() as s:
+        r = s.get(Setting, key)
+        return r.value if r else default
+
+
+def set_setting(key: str, value: str):
+    with session() as s:
+        r = s.get(Setting, key) or Setting(key=key)
+        r.value = value
+        s.add(r)
+        s.commit()
 
 
 def session() -> Session:

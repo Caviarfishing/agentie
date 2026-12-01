@@ -75,11 +75,15 @@ def _fallback_hooks(brand) -> list[dict]:
     return [{"text": random.choice(pool[s]), "style": s} for s in styles]
 
 
-def video_ideas(brand: dict, path: str, an: dict, transcript: str = "") -> dict:
+def _avoid(avoid) -> str:
+    return ("\nNu repeta și nu reformula aceste hook-uri folosite deja: " + "; ".join(avoid) + "\n") if avoid else ""
+
+
+def video_ideas(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict:
     d = an["duration"]
     frames = _frames(path, [d * 0.1, an["best_t"], d * 0.5, d * 0.85])
     prompt = (f"Acestea sunt cadre dintr-un clip de {d:.0f} secunde (momentul-cheie e la {an['best_t']} s). "
-              f"Ce se aude în clip: {transcript[:1500] or '(fără vorbire)'}\n\n{RULES}\n"
+              f"Ce se aude în clip: {transcript[:1500] or '(fără vorbire)'}\n\n{RULES}{_avoid(avoid)}\n"
               "Răspunde cu JSON: {\"description\": \"ce se vede, pe scurt\", "
               "\"hooks\": [{\"text\": \"...\", \"style\": \"intrebare|curiozitate|afirmatie|numar|provocare\"} x5, stiluri diferite], "
               "\"caption\": \"descriere pentru postare\", \"hashtags\": [\"#...\" x5-8]}")
@@ -90,7 +94,7 @@ def video_ideas(brand: dict, path: str, an: dict, transcript: str = "") -> dict:
             "caption": "Ce zici, merita? Scrie-ne în comentarii.", "hashtags": brand["hashtags"]}
 
 
-def photo_ideas(brand: dict, photos: list[str]) -> dict:
+def photo_ideas(brand: dict, photos: list[str], avoid: list[str] | None = None) -> dict:
     imgs = []
     for p in photos[:6]:
         jpg = subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-vf", "scale=640:-2", "-f", "image2", "-c:v", "mjpeg", "-"],
@@ -98,7 +102,7 @@ def photo_ideas(brand: dict, photos: list[str]) -> dict:
         if jpg:
             imgs.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                      "data": base64.b64encode(jpg).decode()}})
-    prompt = (f"Din aceste {len(imgs)} poze facem un clip TikTok cu mișcare.\n{RULES}\n"
+    prompt = (f"Din aceste {len(imgs)} poze facem un clip TikTok cu mișcare.\n{RULES}{_avoid(avoid)}\n"
               "JSON: {\"description\": \"...\", \"hooks\": [{\"text\": \"...\", \"style\": \"...\"} x3], "
               "\"lines\": [\"text scurt opțional pe fiecare poză, maxim 6 cuvinte, sau gol\"], "
               "\"caption\": \"...\", \"hashtags\": [\"#...\"]}")
@@ -109,8 +113,8 @@ def photo_ideas(brand: dict, photos: list[str]) -> dict:
             "caption": "Cât crezi că are? Scrie în comentarii.", "hashtags": brand["hashtags"]}
 
 
-def phrase_script(brand: dict, phrase: str) -> dict:
-    prompt = (f"Fă un clip scurt (15-20 s) din ideea: „{phrase}”.\n{RULES}\n"
+def phrase_script(brand: dict, phrase: str, avoid: list[str] | None = None) -> dict:
+    prompt = (f"Fă un clip scurt (15-20 s) din ideea: „{phrase}”.\n{RULES}{_avoid(avoid)}\n"
               "Clipul are hook-ul, apoi 3-5 cadre cu câte o frază scurtă (maxim 10 cuvinte) pe ecran.\n"
               "JSON: {\"hook\": {\"text\": \"...\", \"style\": \"...\"}, \"slides\": [\"...\"], \"caption\": \"...\", \"hashtags\": [\"#...\"]}")
     r = _ask(_system(brand), prompt)
@@ -132,6 +136,32 @@ def data_script(brand: dict, raw: dict) -> dict:
     return {"hook": {"text": "Unde mușcă azi în Deltă?", "style": "intrebare"},
             "slides": [f"{k}: {v}" for k, v in list(raw.items())[:4]], "caption": "Datele de azi, din aplicație.",
             "hashtags": brand["hashtags"]}
+
+
+def post_text(brand: dict, clip_hook: str, fmt: str, description: str, transcript: str,
+              my_mentions: list[str], my_hashtags: list[str], previous: str = "") -> dict:
+    """Textul postării TikTok: descriere, hashtaguri și mențiuni potrivite cu hook-ul și cu ce se vede în clip.
+    Mențiunile se aleg DOAR din lista ta (nu se inventează conturi)."""
+    prompt = (f"Clip TikTok, format „{fmt}”. Hook-ul de pe ecran: „{clip_hook}”.\n"
+              f"Ce se vede: {description or '(necunoscut)'}\nCe se aude: {transcript[:800] or '(fără vorbire)'}\n"
+              f"Hashtagurile preferate ale contului: {' '.join(my_hashtags) or '(niciunul)'}\n"
+              f"Conturile pe care le poți menționa (DOAR din lista asta, sau niciunul): {' '.join(my_mentions) or '(niciunul)'}\n"
+              + (f"Varianta anterioară, pe care NU o repeta: {previous}\n" if previous else "") +
+              "Scrie descrierea postării: 1-3 propoziții scurte, naturale, care continuă hook-ul (nu îl repetă), "
+              "plus o întrebare la final care provoacă comentarii. Fără linkuri, fără aplicații, fără promisiuni false.\n"
+              "Alege 5-8 hashtaguri: întâi din cele preferate potrivite clipului, apoi câteva specifice (română + engleză).\n"
+              "Alege 0-2 mențiuni din listă, doar dacă au legătură cu clipul.\n"
+              "JSON: {\"text\": \"...\", \"hashtags\": [\"#...\"], \"mentions\": [\"@...\"]}")
+    r = _ask(_system(brand), prompt)
+    allowed = {m.lower() for m in my_mentions}
+    if r and r.get("text"):
+        r["mentions"] = [m for m in r.get("mentions", []) if m.lower() in allowed]
+        r["hashtags"] = [h if h.startswith("#") else "#" + h for h in r.get("hashtags", [])][:10]
+        return r
+    tags = list(dict.fromkeys(my_hashtags + brand["hashtags"]))[:8]
+    import random as _r
+    q = _r.choice(["Ce ai fi făcut tu?", "Cât crezi că are?", "Ai prins vreodată așa ceva?", "Tu unde pescuiești la crap?"])
+    return {"text": f"{clip_hook} {q}".strip(), "hashtags": tags, "mentions": my_mentions[:2]}
 
 
 def platform_caption(brand: dict, base_caption: str, hashtags: list[str], platform: str) -> str:

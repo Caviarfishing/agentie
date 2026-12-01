@@ -43,9 +43,9 @@ def subs_for(words, parts, timeline, max_words=3, max_len=1.3):
             t0 = a + (ws - p.start) / p.speed
             t1 = a + (we - p.start) / p.speed
             if chunk and (len(chunk) >= max_words or t1 - chunk[0][0] > max_len):
-                out.append((chunk[0][0], chunk[-1][1], " ".join(c[2] for c in chunk)))
+                out.append((chunk[0][0], chunk[-1][1], list(chunk)))
                 chunk = []
             chunk.append((t0, t1, w))
         if chunk:
-            out.append((chunk[0][0], chunk[-1][1], " ".join(c[2] for c in chunk)))
+            out.append((chunk[0][0], chunk[-1][1], list(chunk)))
     return out

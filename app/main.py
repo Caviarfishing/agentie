@@ -18,7 +18,7 @@ from sqlmodel import select
 from . import jobs
 from .ai import brain
 from .config import APP_PASSWORD, DATA, MEDIA, PASSFILE, OUT, TIMEZONE, brand as get_brand, brands
-from .db import Asset, Clip, Post, init_db, session
+from .db import Asset, Clip, Post, get_setting, init_db, session, set_setting
 from .strategy.growth import learn, plan_day
 
 app = FastAPI(title="Agenția TikTok Caviar Fishing")
@@ -163,15 +163,122 @@ def assets(brand: str):
 
 
 def _clip_json(c: Clip):
-    return {"id": c.id, "url": f"/files/{Path(c.path).name}", "thumb": f"/files/{Path(c.thumb).name}", "hook": c.hook,
+    return {"id": c.id, "status": c.status, "url": f"/files/{Path(c.path).name}", "thumb": f"/files/{Path(c.thumb).name}", "hook": c.hook,
             "fmt": c.fmt, "hook_style": c.hook_style, "duration": c.duration, "caption": c.caption, "hashtags": c.hashtags}
 
 
 @app.get("/api/clips", dependencies=[Depends(auth)])
-def clips(brand: str):
+def clips(brand: str, status: str = ""):
     with session() as s:
-        rows = s.exec(select(Clip).where(Clip.brand == brand).order_by(Clip.id.desc()).limit(60)).all()
-    return [_clip_json(c) for c in rows]
+        q = select(Clip).where(Clip.brand == brand, Clip.path != "")
+        if status == "nou":
+            q = q.where(Clip.status.in_(["nou", "regenerare"]))
+        elif status:
+            q = q.where(Clip.status == status)
+        rows = s.exec(q.order_by(Clip.id.desc()).limit(80)).all()
+    return [_clip_json(c) for c in rows if os.path.exists(c.path)]
+
+
+@app.post("/api/clips/{cid}/{action}", dependencies=[Depends(auth)])
+def clip_action(cid: int, action: str):
+    with session() as s:
+        c = s.get(Clip, cid)
+        if not c:
+            raise HTTPException(404)
+        if action == "approve":
+            c.status = "aprobat"
+        elif action == "unapprove":
+            c.status = "nou"
+        elif action == "regen":
+            if c.status == "regenerare":
+                return {"ok": True}
+            c.status = "regenerare"
+        else:
+            raise HTTPException(400)
+        s.add(c)
+        s.commit()
+    if action == "regen":
+        jobs.work.put(("regen", cid))
+    return {"ok": True}
+
+
+@app.delete("/api/clips/{cid}", dependencies=[Depends(auth)])
+def delete_clip(cid: int):
+    """Șterge clipul: fișierele și postările încă nepublicate. Postările deja publicate rămân pentru statistici."""
+    from .pipeline import remove_clip
+    remove_clip(cid)
+    return {"ok": True}
+
+
+@app.get("/api/settings", dependencies=[Depends(auth)])
+def get_settings():
+    return {"mentions": get_setting("mentions"), "hashtags": get_setting("hashtags")}
+
+
+@app.post("/api/settings", dependencies=[Depends(auth)])
+def save_settings(mentions: str = Form(""), hashtags: str = Form("")):
+    def norm(txt, sign):
+        items = [w.strip().strip(",") for w in txt.replace(",", " ").split()]
+        return " ".join(dict.fromkeys(w if w.startswith(sign) else sign + w for w in items if w.strip(sign)))
+    set_setting("mentions", norm(mentions, "@"))
+    set_setting("hashtags", norm(hashtags, "#"))
+    return get_settings()
+
+
+def _suggest_time(brand_key: str) -> str:
+    """Următoarea oră bună pentru TikTok (învățată din rezultate; seara, până apar date)."""
+    from .strategy.growth import HOURS, _value
+    stats = learn(brand_key)
+    now = datetime.now(TZ)
+    with session() as s:
+        taken = {p.scheduled_at.replace(tzinfo=UTC).astimezone(TZ).strftime("%Y-%m-%dT%H")
+                 for p in s.exec(select(Post).where(Post.brand == brand_key, Post.status.in_(["pending", "approved"]))).all()}
+    best = sorted(HOURS, key=lambda h: -_value(stats, "tiktok", "hour", h))
+    for day in range(0, 7):
+        d = now + timedelta(days=day)
+        for h in best:
+            t = d.replace(hour=h, minute=0, second=0, microsecond=0)
+            if t > now + timedelta(minutes=20) and t.strftime("%Y-%m-%dT%H") not in taken:
+                return t.strftime("%Y-%m-%dT%H:%M")
+    return (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+
+
+@app.post("/api/text/{cid}", dependencies=[Depends(auth)])
+def clip_text(cid: int, previous: str = Form("")):
+    import json as _json
+    with session() as s:
+        c = s.get(Clip, cid)
+        a = s.get(Asset, c.asset_id) if c and c.asset_id else None
+    if not c:
+        raise HTTPException(404)
+    desc, tr = "", ""
+    if a and a.analysis:
+        try:
+            d = _json.loads(a.analysis)
+            desc = (d.get("ideas") or {}).get("description", "") or d.get("description", "")
+            tr = d.get("transcript", "")
+        except ValueError:
+            pass
+    r = brain.post_text(get_brand(c.brand), c.hook, c.fmt, desc, tr, get_setting("mentions").split(),
+                        get_setting("hashtags").split(), previous)
+    return {"text": r["text"], "hashtags": " ".join(r["hashtags"]), "mentions": " ".join(r["mentions"]),
+            "when": _suggest_time(c.brand)}
+
+
+@app.post("/api/posts/new", dependencies=[Depends(auth)])
+def new_post(clip_id: int = Form(...), text: str = Form(""), hashtags: str = Form(""), mentions: str = Form(""),
+             when: str = Form("")):
+    with session() as s:
+        c = s.get(Clip, clip_id)
+        if not c:
+            raise HTTPException(404)
+        caption = "\n\n".join(x for x in (text.strip(), mentions.strip(), hashtags.strip()) if x)
+        at = (datetime.fromisoformat(when).replace(tzinfo=TZ).astimezone(UTC).replace(tzinfo=None)
+              if when else datetime.utcnow())
+        p = Post(brand=c.brand, clip_id=c.id, platform="tiktok", caption=caption[:2200], scheduled_at=at, status="approved")
+        s.add(p)
+        s.commit()
+    return {"ok": True, "now": not when}
 
 
 @app.get("/api/posts", dependencies=[Depends(auth)])

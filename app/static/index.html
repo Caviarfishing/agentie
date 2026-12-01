@@ -12,87 +12,197 @@
 <meta name="apple-mobile-web-app-title" content="Agent Caviar">
 <style>
 :root{--bg:#0B1A2E;--card:#13263F;--line:#22395A;--txt:#F3F5F8;--mut:#A9B6C8;--acc:#E9B949;--ok:#34D399;--bad:#F87171}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:88px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
 header h1{font-size:18px;margin:0;flex:1}select,input,textarea,button{font:inherit}
 select,input,textarea{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
-textarea{min-height:84px;resize:vertical}
+textarea{min-height:90px;resize:vertical}label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:12px 2px 6px}
 main{padding:14px 16px;max-width:720px;margin:0 auto}section{display:none}section.on{display:block}
 h2{font-size:17px;margin:18px 0 10px}.mut{color:var(--mut);font-size:13px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#1B1300;font-weight:700;cursor:pointer;text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 14px;border-radius:12px;border:0;background:var(--acc);color:#1B1300;font-weight:700;cursor:pointer;text-decoration:none;text-align:center}
 .btn.sec{background:transparent;color:var(--txt);border:1px solid var(--line)}.btn.bad{background:transparent;color:var(--bad);border:1px solid #5b2a2a}
+.btn.sm{min-height:44px;font-size:13px;padding:0 8px}.btn svg{width:18px;height:18px;flex-shrink:0}
+.icon{background:none;border:0;color:var(--txt);width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px}.icon svg{width:24px;height:24px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}
 .drop{border:2px dashed var(--acc);border-radius:18px;padding:26px 14px;text-align:center;background:#102238;cursor:pointer;display:block}
 .chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#22395A;color:var(--txt)}
 .chip.pending{background:#3b3413;color:var(--acc)}.chip.approved{background:#12392d;color:var(--ok)}.chip.published{background:#173a5e;color:#93C5FD}.chip.failed,.chip.error{background:#3d1d1d;color:var(--bad)}
-.post{display:flex;gap:12px}.post video{width:132px;height:234px;border-radius:12px;background:#000;object-fit:cover;flex-shrink:0}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.clip{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.clip .th{position:relative;aspect-ratio:9/16;background:#000;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.clip .th img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.clip .th .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:none;border:0;width:100%}
+.clip .th .play span{width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.clip .busy{position:absolute;inset:0;background:rgba(11,26,46,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:700;text-align:center;padding:10px}
+.clip .meta{padding:8px 10px;display:flex;flex-direction:column;gap:6px}.clip .hk{font-size:13px;font-weight:600;line-height:1.3}
+.clip .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 8px 8px}
+.clip .acts .btn{min-height:44px;padding:0;flex-direction:column;gap:2px;font-size:11px}
+.post{display:flex;gap:12px}.post video{width:120px;height:213px;border-radius:12px;background:#000;object-fit:cover;flex-shrink:0}
 .post .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.grid img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;display:block}
 .stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat .card{margin:0}.big{font-size:22px;font-weight:800}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0E2036;border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
-nav button{flex:1;background:none;border:0;color:var(--mut);font-size:12px;font-weight:600;padding:8px 0;min-height:52px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:#0E2036;border-top:1px solid var(--line);padding:6px 2px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;font-weight:600;padding:8px 0;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:3px}
 nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+.sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
+.sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dialog video{max-height:86vh;max-width:96vw;display:block}
+.prev{width:100%;max-width:260px;aspect-ratio:9/16;border-radius:14px;background:#000;display:block;margin:0 auto}
+.spin{width:22px;height:22px;border:3px solid #ffffff33;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
-<header><h1>Agent Caviar</h1><select id="brand" aria-label="Brand" style="width:auto"></select></header>
+<header><h1>Agent Caviar</h1><select id="brand" aria-label="Brand" style="width:auto;display:none"></select>
+<button class="icon" id="gear" aria-label="Setări"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <main>
 <section id="t-up" class="on">
-  <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul le taie, pune hook, subtitrări, muzică și face mai multe variante pentru TikTok</span></label>
+  <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul face montaj profesional: slow-motion, tranziții, zoom, culori, subtitrări</span></label>
   <input id="files" type="file" accept="video/*,image/*" multiple hidden>
   <div id="picked" class="mut" style="margin:8px 2px"></div>
-  <label class="mut" for="phrase">Sau scrie o idee (devine clip peste imaginile tale)</label>
+  <label for="phrase">Sau scrie o idee (devine clip peste imaginile tale)</label>
   <textarea id="phrase" placeholder="ex: 3 greșeli care te lasă fără crap toamna"></textarea>
   <div style="margin:10px 0"><button class="btn" id="go" style="width:100%">Trimite agentului</button></div>
   <div class="bar" id="upbar" hidden><i></i></div>
   <h2>În lucru</h2><div id="assets"></div>
-  <h2>Clipuri generate</h2><div class="grid" id="clips"></div>
 </section>
-<section id="t-ok">
-  <div class="row"><button class="btn" id="allok">Aprobă tot</button><button class="btn sec" id="plan">Pregătește planul de mâine</button></div>
-  <p class="mut">Nimic nu se publică fără aprobarea ta. Poți schimba textul și ora înainte să aprobi.</p>
-  <div id="pending"></div>
+<section id="t-new">
+  <p class="mut">Clipurile făcute de agent. Aprobă-le pe cele bune: ajung în Galerie. Ține apăsat pe un clip pentru Descarcă.</p>
+  <div class="cards" id="newc"></div>
 </section>
-<section id="t-cal"><div id="cal"></div></section>
+<section id="t-gal">
+  <p class="mut">Clipurile aprobate de tine. Alege unul ca să-l postezi sau să-l programezi.</p>
+  <div class="cards" id="galc"></div>
+</section>
+<section id="t-post">
+  <video class="prev" id="pv" controls playsinline></video>
+  <p class="mut" id="phook" style="text-align:center"></p>
+  <div id="ptxt">
+    <label for="ptext">Textul postării</label><textarea id="ptext"></textarea>
+    <label for="pment">Mențiuni</label><input id="pment" placeholder="@cont1 @cont2">
+    <label for="ptags">Hashtaguri</label><textarea id="ptags" style="min-height:64px"></textarea>
+  </div>
+  <div style="margin:10px 0"><button class="btn sec" id="pregen" style="width:100%"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Regenerează textul</button></div>
+  <label for="pwhen">Când se postează (ora propusă de agent)</label><input id="pwhen" type="datetime-local">
+  <div class="row" style="margin-top:12px"><button class="btn" id="psched">Programează</button><button class="btn sec" id="pnow">Postează acum</button></div>
+  <p class="mut" id="pmsg"></p>
+</section>
+<section id="t-cal">
+  <div class="row"><button class="btn sec" id="plan">Agentul propune planul de mâine</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="allok">Aprobă toate propunerile</button></div>
+  <div id="cal"></div>
+</section>
 <section id="t-res">
   <div class="stat" id="tot"></div>
   <h2>Ce merge (învățat din rezultate)</h2><div id="best" class="card mut">Încă nu sunt destule date.</div>
   <button class="btn sec" id="ai" style="width:100%;margin-top:6px">Analiza agentului: ce facem mai mult</button>
   <div id="review"></div>
 </section>
+<section id="t-set">
+  <h2>Setări</h2>
+  <label for="smen">Mențiunile tale (conturile pe care le marchezi des)</label>
+  <textarea id="smen" placeholder="@hookbaits @alt_cont" style="min-height:70px"></textarea>
+  <p class="mut">Agentul pune mențiuni doar din lista asta, când au legătură cu clipul.</p>
+  <label for="stag">Hashtagurile tale preferate</label>
+  <textarea id="stag" placeholder="#pescuit #crap #deltadunarii"></textarea>
+  <div style="margin:12px 0"><button class="btn" id="ssave" style="width:100%">Salvează</button></div>
+  <p class="mut" id="smsg"></p>
+</section>
 </main>
+<div class="sheet" id="sheet" hidden><div class="box"><div class="mut" id="sheetT"></div>
+<a class="btn" id="sDown" download>Descarcă clipul</a><button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Anulează</button></div></div>
 <dialog id="dlg"><video id="dv" controls playsinline></video></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
-  <button data-t="t-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Aprobă <span id="cnt"></span></button>
-  <button data-t="t-cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
+  <button data-t="t-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Noi <span id="cntn"></span></button>
+  <button data-t="t-gal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Galerie</button>
+  <button data-t="t-cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar <span id="cntc"></span></button>
   <button data-t="t-res"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Rezultate</button>
 </nav>
 <script>
 const $=s=>document.querySelector(s), B=()=>$('#brand').value;
-const NET={tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube Shorts',facebook:'Facebook'};
-const ST={pending:'de aprobat',approved:'aprobat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
-const FMT={teaser:'Teaser',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Poveste din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const ST={pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
+const FMT={teaser:'Teaser slow-motion',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Colaj din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const IC={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+ re:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+ del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+ send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function j(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json()}
-function fd(o){const f=new FormData();for(const k in o)f.append(k,o[k]);return f}
-// Navigare cu „Înapoi” (swipe) în interiorul aplicației, nu ieșire din ea
-function show(t){document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));document.querySelector(`nav button[data-t="${t}"]`).classList.add('on');$('#'+t).classList.add('on');window.scrollTo(0,0);load()}
+function fd(o){const f=new FormData();for(const k in o)f.append(k,o[k]??'');return f}
+const CLIPS={};let CUR=null;
+
+// ---------- navigare: „Înapoi” (swipe) rămâne în aplicație ----------
+function show(t){document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));const nb=document.querySelector(`nav button[data-t="${t}"]`);if(nb)nb.classList.add('on');$('#'+t).classList.add('on');window.scrollTo(0,0);load()}
 function go(t){if(t===(history.state&&history.state.t))return;history.pushState({t},'');show(t)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+$('#gear').onclick=()=>go('t-set');
 history.replaceState({t:'t-up',root:true},'');history.pushState({t:'t-up'},'');
 function closeVid(){$('#dv').pause();if($('#dlg').open)$('#dlg').close()}
+function closeSheet(){if(!$('#sheet').hidden){$('#sheet').hidden=true;disarm();return true}return false}
 window.addEventListener('popstate',e=>{
   if($('#dlg').open){closeVid();return}
+  if(closeSheet())return;
   const st=e.state||{t:'t-up'};
-  if(st.root){history.pushState({t:'t-up'},'');show('t-up');return} // la prima pagină rămâi în aplicație
+  if(st.root){history.pushState({t:'t-up'},'');show('t-up');return}
+  if(st.t!=='t-post')$('#pv').pause();
   show(st.t)});
 function play(u){$('#dv').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal();$('#dv').play()}
 $('#dlg').onclick=e=>{if(e.target.id==='dlg')history.back()};
 $('#dlg').addEventListener('cancel',e=>{e.preventDefault();history.back()});
+
+// ---------- ține apăsat → meniu ----------
+function longpress(el,fn){let t,x0,y0;
+  const start=(x,y)=>{x0=x;y0=y;clearTimeout(t);t=setTimeout(()=>{t=null;el._lp=true;if(navigator.vibrate)navigator.vibrate(30);fn()},550)};
+  const stop=()=>{if(t){clearTimeout(t);t=null}};
+  el.addEventListener('touchstart',e=>start(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
+  el.addEventListener('touchmove',e=>{if(t&&Math.hypot(e.touches[0].clientX-x0,e.touches[0].clientY-y0)>12)stop()},{passive:true});
+  el.addEventListener('touchend',stop);el.addEventListener('touchcancel',stop);
+  el.addEventListener('mousedown',e=>start(e.clientX,e.clientY));el.addEventListener('mouseup',stop);el.addEventListener('mouseleave',stop);
+  el.addEventListener('contextmenu',e=>{e.preventDefault();if(!el._lp){el._lp=true;stop();fn()}})}
+let SHEET=null,SHEET_AT=0;
+function sheet(cid){const c=CLIPS[cid];if(!c)return;SHEET=cid;$('#sheetT').textContent=(FMT[c.fmt]||c.fmt)+' · „'+c.hook+'”';
+  $('#sDown').href=c.url;$('#sDown').setAttribute('download','caviar_'+cid+'.mp4');$('#sGal').hidden=c.status!=='aprobat';
+  SHEET_AT=Date.now();$('#sheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')}
+$('#sNo').onclick=()=>history.back();$('#sheet').onclick=e=>{if(e.target.id==='sheet'&&Date.now()-SHEET_AT>700)history.back()};
+$('#sDown').addEventListener('click',()=>setTimeout(()=>history.back(),300));
+$('#sGal').onclick=async()=>{await j(`/api/clips/${SHEET}/unapprove`,{method:'POST'});history.back();load()};
+function disarm(){const b=$('#sDel');delete b.dataset.armed;b.textContent='Șterge clipul'}
+$('#sDel').onclick=async()=>{const b=$('#sDel');if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Apasă din nou ca să ștergi definitiv';return}
+  await fetch('/api/clips/'+SHEET,{method:'DELETE'});history.back();load()};
+
+// ---------- carduri de clip ----------
+function clipCard(c,mode){
+  const busy=c.status==='regenerare';
+  return `<div class="clip" data-cid="${c.id}"><div class="th"><img src="${c.thumb}?v=${c.id}" alt="" draggable="false">
+    ${busy?'<div class="busy"><div class="spin"></div>Se reface…<span class="mut">câteva minute</span></div>':`<button class="play" data-play="${c.id}" aria-label="Vezi clipul"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>`}</div>
+    <div class="meta"><span class="mut">${esc(FMT[c.fmt]||c.fmt)} · ${Math.round(c.duration)} s</span><span class="hk">„${esc(c.hook)}”</span></div>
+    ${busy?'':mode==='new'?`<div class="acts"><button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button><button class="btn sec sm" data-a="regen" data-id="${c.id}">${IC.re}Refă</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`
+     :`<div class="acts" style="grid-template-columns:2fr 1fr"><button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`}
+  </div>`}
+function wire(root){
+  root.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const el=b.closest('.th');if(el._lp){el._lp=false;return}play(CLIPS[b.dataset.play].url)});
+  root.querySelectorAll('.clip').forEach(el=>longpress(el.querySelector('.th'),()=>sheet(+el.dataset.cid)));
+  root.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const id=b.dataset.id,a=b.dataset.a;
+    if(a==='del'){if(!b.dataset.armed){b.dataset.armed=1;b.innerHTML=IC.del+'Sigur?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.innerHTML=IC.del+'Șterge'}},4000);return}
+      await fetch('/api/clips/'+id,{method:'DELETE'});return load()}
+    if(a==='post')return openPost(+id);
+    b.disabled=true;await j(`/api/clips/${id}/${a}`,{method:'POST'});load()})}
+
+// ---------- postare ----------
+async function openPost(id){CUR=id;const c=CLIPS[id];go('t-post');$('#pv').src=c.url;$('#pv').poster=c.thumb;$('#phook').textContent='Hook: „'+c.hook+'”';
+  $('#pmsg').textContent='';await gen()}
+async function gen(){const btn=$('#pregen');btn.disabled=true;const old=$('#ptext').value;
+  ['#ptext','#pment','#ptags'].forEach(s=>$(s).style.opacity=.5);btn.innerHTML='<div class="spin"></div>Agentul scrie…';
+  try{const r=await j(`/api/text/${CUR}`,{method:'POST',body:fd({previous:old})});
+    $('#ptext').value=r.text;$('#pment').value=r.mentions;$('#ptags').value=r.hashtags;if(!$('#pwhen').value||!old)$('#pwhen').value=r.when}
+  finally{['#ptext','#pment','#ptags'].forEach(s=>$(s).style.opacity=1);btn.disabled=false;btn.innerHTML=IC.re+'Regenerează textul'}}
+$('#pregen').onclick=gen;
+async function send(now){await j('/api/posts/new',{method:'POST',body:fd({clip_id:CUR,text:$('#ptext').value,hashtags:$('#ptags').value,mentions:$('#pment').value,when:now?'':$('#pwhen').value})});
+  $('#pmsg').textContent=now?'Se postează în cel mult un minut.':'Programat. Îl vezi în Calendar.';$('#pwhen').value='';setTimeout(()=>go('t-cal'),900)}
+$('#psched').onclick=()=>send(false);$('#pnow').onclick=()=>send(true);
+
+// ---------- restul ----------
 $('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
 $('#go').onclick=()=>{
   const f=new FormData();f.append('brand',B());f.append('phrase',$('#phrase').value);
@@ -103,41 +213,40 @@ $('#go').onclick=()=>{
   x.onload=()=>{$('#upbar').hidden=true;$('#files').value='';$('#phrase').value='';$('#picked').textContent='';load()};
   x.send(f)};
 $('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd({brand:B()})});load()};
-$('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created+' postări propuse');load()};
+$('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created?r.created+' postări propuse din galeria ta':'Nu sunt clipuri noi în Galerie pentru plan.');load()};
 $('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};
   $('#review').innerHTML=`<div class="card"><p>${esc(v.summary)}</p>${(v.do_more||[]).length?'<b>Mai mult:</b><ul>'+v.do_more.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.do_less||[]).length?'<b>Mai puțin:</b><ul>'+v.do_less.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.ideas||[]).length?'<b>Idei de filmat:</b><ul>'+v.ideas.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}</div>`};
-async function act(id,action){const c=$('#c'+id),w=$('#w'+id);await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:c.value,when:w.value})});load()}
-function postCard(p,edit){return `<div class="card post">
+$('#ssave').onclick=async()=>{const r=await j('/api/settings',{method:'POST',body:fd({mentions:$('#smen').value,hashtags:$('#stag').value})});$('#smen').value=r.mentions;$('#stag').value=r.hashtags;$('#smsg').textContent='Salvat.'};
+async function act(id,action){await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:$('#c'+id).value,when:$('#w'+id).value})});load()}
+function postCard(p){const edit=p.status==='pending';return `<div class="card post">
   <video preload="none" poster="${p.clip.thumb}" src="${p.clip.url}" controls playsinline></video>
-  <div class="body"><div class="row" style="flex:0"><span class="chip ${p.status}">${ST[p.status]||p.status}</span><b style="flex:2">${NET[p.platform]}</b></div>
-  <div class="mut">${FMT[p.clip.fmt]||p.clip.fmt} · ${Math.round(p.clip.duration)} s · hook: „${esc(p.clip.hook)}”</div>
+  <div class="body"><div><span class="chip ${p.status}">${ST[p.status]||p.status}</span></div>
+  <div class="mut">${p.when.slice(11)} · „${esc(p.clip.hook)}”${p.status==='published'?` · ${p.views} vizualizări · ${p.comments} comentarii`:''}</div>
   ${edit?`<input type="datetime-local" id="w${p.id}" value="${p.when}" aria-label="Ora postării"><textarea id="c${p.id}" aria-label="Text postare">${esc(p.caption)}</textarea>
-  <div class="row"><button class="btn" onclick="act(${p.id},'approve')">Aprobă</button><button class="btn bad" onclick="act(${p.id},'reject')">Respinge</button></div>`
-  :`<div class="mut">${p.when.replace('T',' ')}${p.status==='published'?` · ${p.views} vizualizări · ${p.likes} aprecieri · ${p.comments} comentarii`:''}</div>
-  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div><a class="btn sec" href="${p.clip.url}" download>Descarcă clipul</a>`:''}`}
+  <div class="row"><button class="btn sm" onclick="act(${p.id},'approve')">Aprobă</button><button class="btn bad sm" onclick="act(${p.id},'reject')">Respinge</button></div>`:''}
+  ${p.status==='approved'?`<button class="btn bad sm" onclick="act(${p.id},'pending')">Oprește programarea</button>`:''}
+  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div><a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
   </div></div>`}
+let poll=null;
 async function load(){
-  const b=B();if(!b)return;
-  const pend=await j('/api/posts?status=pending&days=14&brand='+b);$('#cnt').textContent=pend.length?'('+pend.length+')':'';
-  if($('#t-up').classList.contains('on')){
-    const a=await j('/api/assets?brand='+b);
-    $('#assets').innerHTML=a.length?a.slice(0,8).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3">${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
-    const c=await j('/api/clips?brand='+b);
-    $('#clips').innerHTML=c.map(x=>`<a href="#" onclick="play('${x.url}');return false" aria-label="${esc(x.hook)}"><img src="${x.thumb}" alt="${esc(FMT[x.fmt]||x.fmt)}"></a>`).join('')||'<p class="mut">Încă niciun clip.</p>';
-    if(a.some(x=>x.status==='new'||x.status==='processing'))setTimeout(load,6000);
-  }
-  if($('#t-ok').classList.contains('on'))$('#pending').innerHTML=pend.map(p=>postCard(p,true)).join('')||'<p class="mut">Nimic de aprobat. Apasă „Pregătește planul de mâine”.</p>';
-  if($('#t-cal').classList.contains('on')){
-    const all=(await j('/api/posts?days=14&brand='+b)).filter(p=>p.status!=='rejected');const by={};
-    all.forEach(p=>{(by[p.when.slice(0,10)]??=[]).push(p)});
-    $('#cal').innerHTML=Object.keys(by).map(d=>`<h2>${new Date(d).toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})}</h2>`+by[d].map(p=>postCard(p,false)).join('')).join('')||'<p class="mut">Calendarul e gol.</p>';
-  }
-  if($('#t-res').classList.contains('on')){
-    const r=await j('/api/insights?brand='+b);
-    $('#tot').innerHTML=Object.entries(r.totals).map(([k,v])=>`<div class="card"><div class="mut">${NET[k]} · ${v.posts} postări</div><div class="big">${v.views.toLocaleString('ro-RO')}</div><div class="mut">vizualizări · ${v.comments} comentarii · ${v.shares} distribuiri</div></div>`).join('')||'<p class="mut">Rezultatele apar după primele postări publicate.</p>';
+  const b=B();if(!b)return;clearTimeout(poll);
+  const [nw,gal,posts]=await Promise.all([j('/api/clips?status=nou&brand='+b),j('/api/clips?status=aprobat&brand='+b),j('/api/posts?days=14&brand='+b)]);
+  [...nw,...gal].forEach(c=>CLIPS[c.id]=c);
+  $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
+  const on=id=>$('#'+id).classList.contains('on');
+  if(on('t-up')){const a=await j('/api/assets?brand='+b);
+    $('#assets').innerHTML=a.length?a.slice(0,8).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
+    if(a.some(x=>x.status==='new'||x.status==='processing'))poll=setTimeout(load,8000)}
+  if(on('t-new')){$('#newc').innerHTML=nw.map(c=>clipCard(c,'new')).join('')||'<p class="mut">Niciun clip nou. Încarcă materiale în prima filă.</p>';wire($('#newc'));
+    if(nw.some(c=>c.status==='regenerare'))poll=setTimeout(load,10000)}
+  if(on('t-gal')){$('#galc').innerHTML=gal.map(c=>clipCard(c,'gal')).join('')||'<p class="mut">Galeria e goală. Aprobă clipuri din fila Noi.</p>';wire($('#galc'))}
+  if(on('t-cal')){const all=posts.filter(p=>p.status!=='rejected');const by={};all.forEach(p=>{(by[p.when.slice(0,10)]??=[]).push(p)});
+    $('#cal').innerHTML=Object.keys(by).map(d=>`<h2>${new Date(d).toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})}</h2>`+by[d].map(postCard).join('')).join('')||'<p class="mut">Calendarul e gol. Programează clipuri din Galerie.</p>'}
+  if(on('t-res')){const r=await j('/api/insights?brand='+b);
+    $('#tot').innerHTML=Object.entries(r.totals).map(([k,v])=>`<div class="card"><div class="mut">TikTok · ${v.posts} postări</div><div class="big">${v.views.toLocaleString('ro-RO')}</div><div class="mut">vizualizări · ${v.comments} comentarii · ${v.shares} distribuiri</div></div>`).join('')||'<p class="mut">Rezultatele apar după primele postări publicate.</p>';
     const K={fmt:'Format',hook:'Tip hook',hour:'Ora',dur:'Durată (s)'};
-    if(r.best.length)$('#best').innerHTML=r.best.map(x=>`<div>${NET[x.platform]}: ${K[x.kind]} <b>${esc(FMT[x.value]||x.value)}</b> — scor ${x.score} (${x.n} postări)</div>`).join('');
-  }
+    if(r.best.length)$('#best').innerHTML=r.best.map(x=>`<div>${K[x.kind]} <b>${esc(FMT[x.value]||x.value)}</b> — scor ${x.score} (${x.n} postări)</div>`).join('')}
+  if(on('t-set')){const s=await j('/api/settings');$('#smen').value=s.mentions;$('#stag').value=s.hashtags;$('#smsg').textContent=''}
 }
 (async()=>{const br=await j('/api/brands');$('#brand').innerHTML=Object.entries(br).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('');$('#brand').onchange=load;load()})();
 </script>

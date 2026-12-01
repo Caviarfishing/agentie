@@ -292,7 +292,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
             so = seek[i]
             head = f"[{i}:v]trim=start={p.start - so:.3f}:end={p.end - so:.3f},setpts=PTS-STARTPTS{sp},fps={FPS}"
             # siguranță: fiecare bucată are exact lungimea calculată (altfel tranzițiile taie clipul)
-            tail = f"{fz},tpad=stop_mode=clone:stop_duration=1.5,trim=duration={L:.3f},setpts=PTS-STARTPTS,setsar=1,format=yuv420p,settb=AVTB[v{i}]"
+            tail = f"{fz},tpad=stop_mode=clone:stop_duration=1.5,trim=duration={L:.3f},setpts=PTS-STARTPTS,fps={FPS},setsar=1,format=yuv420p,settb=AVTB[v{i}]"
             if p.frame == "larg":   # tot cadrul, cu fundal estompat
                 chains.append(f"{head},split[lb{i}][lf{i}]")
                 chains.append(f"[lb{i}]scale={W // 4}:{H // 4}:force_original_aspect_ratio=increase,crop={W // 4}:{H // 4},"

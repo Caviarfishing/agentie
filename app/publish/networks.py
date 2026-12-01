@@ -96,6 +96,8 @@ def tiktok_publish(brand: str, path: str, caption: str) -> str:
                       timeout=300).raise_for_status()
     for _ in range(60):
         st = httpx.post(f"{TT}/post/publish/status/fetch/", headers=h, json={"publish_id": pid}, timeout=30).json()["data"]
+        import logging as _l
+        _l.getLogger("tiktok").info("stare postare %s: %s", pid, {k: v for k, v in st.items() if k != "uploaded_bytes"})
         if inbox and st.get("status") in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
             return "inbox:" + pid
         if st.get("status") == "PUBLISH_COMPLETE":

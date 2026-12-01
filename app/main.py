@@ -193,6 +193,13 @@ def _admin(tok: str):
         raise HTTPException(404)
 
 
+@app.post("/hook")
+def hook():
+    """GitHub anunță că e cod nou → actualizatorul îl ia în câteva secunde (nu primește nimic altceva)."""
+    (DATA / "update.now").write_text(str(time.time()))
+    return {"ok": True}
+
+
 @app.get("/admin/{tok}/status")
 def admin_status(tok: str):
     _admin(tok)
@@ -202,7 +209,7 @@ def admin_status(tok: str):
         clips = s.exec(select(Clip)).all()
         posts = s.exec(select(Post).order_by(Post.id.desc()).limit(20)).all()
     ver = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.split("\n")[0]
-    vf = Path(__file__).parent.parent / "VERSION"
+    vf = DATA / "VERSION" if (DATA / "VERSION").exists() else Path(__file__).parent.parent / "VERSION"
     commit = vf.read_text().strip() if vf.exists() else ""
     cnt = defaultdict(int)
     for c in clips:

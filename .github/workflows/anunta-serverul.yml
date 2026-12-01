@@ -1,0 +1,9 @@
+name: Anunță serverul
+on:
+  push:
+    branches: [main]
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -m 20 -X POST https://167.235.72.74.nip.io/hook || true

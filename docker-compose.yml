@@ -5,6 +5,7 @@ services:
     env_file: .env
     volumes:
       - ./data:/data
+      - ./app:/srv/app:ro     # codul vine direct din GitHub: schimbările în app/ se aplică cu o simplă repornire
     ports:
       - "8000:8000"
     depends_on: [updater]   # așa, la prima actualizare, se înlocuiește și actualizatorul vechi
@@ -18,7 +19,7 @@ services:
     command: caddy reverse-proxy --from ${DOMAIN} --to agentie:8000
     volumes:
       - caddy:/data
-  # Actualizare automată: la 20 de secunde verifică GitHub și aplică imediat versiunea nouă (deploy/tick.sh).
+  # Actualizare automată: instant când GitHub anunță (/hook), altfel la 20 de secunde verifică GitHub și aplică imediat versiunea nouă (deploy/tick.sh).
   updater:
     image: docker:cli
     restart: unless-stopped
@@ -32,9 +33,11 @@ services:
         apk add --no-cache git >/dev/null
         git config --global --add safe.directory '*'
         docker compose -p agentie up -d --build --no-deps agentie caddy >> data/update.log 2>&1
+        n=0
         while true; do
-          sh deploy/tick.sh
-          sleep 20
+          if [ -f data/update.now ] || [ $$((n % 10)) -eq 0 ]; then rm -f data/update.now; sh deploy/tick.sh; fi
+          n=$$((n + 1))
+          sleep 2
         done
 volumes:
   caddy:

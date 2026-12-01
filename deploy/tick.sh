@@ -7,7 +7,12 @@ changed=$(git diff --name-only HEAD origin/main)
 git reset -q --hard origin/main
 if echo "$changed" | grep -qv '^app/'; then
   # s-a schimbat ceva în afară de cod (Dockerfile, pachete, configurare): reconstruiește
-  docker compose -p agentie up -d --build agentie caddy updater >> data/update.log 2>&1
+  docker compose -p agentie up -d --build --no-deps agentie caddy >> data/update.log 2>&1
+  if echo "$changed" | grep -q '^docker-compose.yml$'; then
+    # actualizatorul nu se poate înlocui singur: o face un container ajutător, separat
+    docker run -d --rm -v /var/run/docker.sock:/var/run/docker.sock -v /opt/agentie:/opt/agentie -w /opt/agentie \
+      docker:cli sh -c "sleep 5; docker compose -p agentie up -d --no-deps updater" >> data/update.log 2>&1
+  fi
 else
   # doar codul aplicației: repornire în câteva secunde
   docker compose -p agentie restart agentie >> data/update.log 2>&1

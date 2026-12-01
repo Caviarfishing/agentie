@@ -8,7 +8,6 @@ services:
       - ./app:/srv/app:ro     # codul vine direct din GitHub: schimbările în app/ se aplică cu o simplă repornire
     ports:
       - "8000:8000"
-    depends_on: [updater]   # așa, la prima actualizare, se înlocuiește și actualizatorul vechi
   # HTTPS automat (Instagram și Facebook cer adresă https pentru clipuri)
   caddy:
     image: caddy:2

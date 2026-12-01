@@ -250,13 +250,18 @@ def admin_requeue(tok: str):
 
 
 @app.get("/admin/{tok}/retry_jobs")
-def admin_retry_jobs(tok: str, kind: str = "selected"):
+def admin_retry_jobs(tok: str, kind: str = "selected", since_min: int = 0):
     """Repune în coadă lucrările căzute (ex. filmele din materialele bifate)."""
     import json as _json
     from .db import Job
     _admin(tok)
     with session() as s:
-        rows = s.exec(select(Job).where(Job.status == "error", Job.kind == kind)).all()
+        q = select(Job).where(Job.kind == kind)
+        if since_min:
+            q = q.where(Job.created >= datetime.utcnow() - timedelta(minutes=since_min), Job.status.in_(["done", "error"]))
+        else:
+            q = q.where(Job.status == "error")
+        rows = s.exec(q).all()
         items = [(j.kind, *_json.loads(j.args or "[]")) for j in rows]
         for j in rows:
             j.status = "done"

@@ -49,9 +49,11 @@ def _set(asset_id, **kw):
         s.commit()
 
 
-def process_asset(asset_id: int):
+def process_asset(asset_id: int, force: bool = False):
     with session() as s:
         a = s.get(Asset, asset_id)
+    if not a or (a.status == "done" and not force):
+        return   # deja procesat (ex. l-a luat înainte un film din materialele bifate)
     b = get_brand(a.brand)
     _set(asset_id, status="processing")
     try:
@@ -329,6 +331,10 @@ def make_selected(brand_key: str, ids: list[int], count: int = 2, durata: str = 
                   style: str = "auto", look: str = "auto") -> None:
     """Filme din materialele bifate de tine: fiecare variantă e altfel (altă poveste, alt stil, alt ritm)."""
     b = get_brand(brand_key)
+    with session() as s:
+        pending = [a.id for a in s.exec(select(Asset).where(Asset.id.in_(ids), Asset.status.in_(["new", "processing"]))).all()]
+    for aid in pending:   # cele încă neanalizate se analizează acum, ca să intre în film
+        process_asset(aid)
     with session() as s:
         rows = s.exec(select(Asset).where(Asset.id.in_(ids), Asset.status == "done")).all()
     vids = sorted([a for a in rows if a.kind == "video" and a.analysis], key=lambda a: a.id)

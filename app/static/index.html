@@ -49,6 +49,7 @@ nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;background:#12392d;color:#d1fae5;padding:12px 14px;border-radius:12px;font-weight:600;text-align:center}
 .ath{position:relative;width:84px;height:112px;flex:0 0 84px;border-radius:12px;overflow:hidden;background:#000;border:0;padding:0}
 .ath img{width:100%;height:100%;object-fit:cover;display:block}.ath span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;text-shadow:0 2px 8px #000}
+[hidden]{display:none!important}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
 .sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
@@ -397,19 +398,22 @@ $('#ttsave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:f
 $('#aisave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({anthropic_key:$('#aik').value})});$('#aik').value='';keysUI(r);toast(r.has_ai?'Regizorul AI e activ.':'Salvat.')};
 if(location.search.includes('tiktok=ok'))setTimeout(()=>toast('Contul TikTok e conectat.'),500);
 $('#ssave').onclick=async()=>{const r=await j('/api/settings',{method:'POST',body:fd({mentions:$('#smen').value,hashtags:$('#stag').value})});$('#smen').value=r.mentions;$('#stag').value=r.hashtags;$('#smsg').textContent='Salvat.'};
-async function delPost(b,id){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Apasă din nou ca să elimini';return}
+async function delPost(b,id){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Apasă din nou ca să anulezi';return}
   await fetch('/api/posts/'+id,{method:'DELETE'});toast('Eliminat din calendar.');load()}
-async function act(id,action){await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:$('#c'+id).value,when:$('#w'+id).value})});load()}
-function postCard(p){const edit=p.status==='pending';return `<div class="card post">
+async function act(id,action){await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:$('#c'+id)?$('#c'+id).value:null,when:$('#w'+id)?$('#w'+id).value:''})});if(action==='approve')toast('Salvat.');load()}
+function postCard(p){const open=p.status!=='published';return `<div class="card post">
   <video preload="none" poster="${p.clip.thumb}" src="${p.clip.url}" controls playsinline></video>
   <div class="body"><div><span class="chip ${p.status}">${ST[p.status]||p.status}</span></div>
   <div class="mut">${p.when.slice(11)} · „${esc(p.clip.hook)}”${p.status==='published'?` · ${p.views} vizualizări · ${p.comments} comentarii`:''}</div>
-  ${edit?`<input type="datetime-local" id="w${p.id}" value="${p.when}" aria-label="Ora postării"><textarea id="c${p.id}" aria-label="Text postare">${esc(p.caption)}</textarea>
-  <div class="row"><button class="btn sm" onclick="act(${p.id},'approve')">Aprobă</button><button class="btn bad sm" onclick="act(${p.id},'reject')">Respinge</button></div>`:''}
-  ${p.status==='approved'?`<button class="btn sec sm" onclick="act(${p.id},'pending')">Oprește programarea</button>`:''}
-  ${p.status!=='published'?`<button class="btn bad sm" onclick="delPost(this,${p.id})">Elimină din calendar</button>`:''}
-  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div><a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
+  ${open?`<label for="w${p.id}" style="margin:0">Ora postării</label><input type="datetime-local" id="w${p.id}" value="${p.when}">
+  <textarea id="c${p.id}" aria-label="Text postare" style="min-height:70px">${esc(p.caption)}</textarea>
+  <button class="btn sm" onclick="act(${p.id},'approve')">💾 Salvează ora și textul</button>
+  <div class="row"><button class="btn sec sm" onclick="pubNow(${p.id})">🚀 Publică acum</button><button class="btn bad sm" onclick="delPost(this,${p.id})">✕ Anulează</button></div>`:''}
+  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div>`:''}
+  ${open?`<a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
   </div></div>`}
+function nowLocal(){const d=new Date(Date.now()+60000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
+async function pubNow(id){$('#w'+id).value=nowLocal();await act(id,'approve');toast('Pleacă în cel mult un minut (după ce e conectat TikTok).')}
 let poll=null;
 async function load(){
   const b=B();if(!b)return;clearTimeout(poll);
@@ -420,7 +424,7 @@ async function load(){
   selUI();
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
     $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" style="display:flex;gap:12px;align-items:center">
-      ${x.status==='done'&&x.kind!=='phrase'?`<input type="checkbox" class="sel" data-id="${x.id}" ${SEL.has(x.id)?'checked':''} style="width:26px;height:26px;flex:0 0 26px;accent-color:#E9B949" aria-label="Bifează pentru film">`:'<span style="width:26px;flex:0 0 26px"></span>'}
+      ${x.kind!=='phrase'&&x.status!=='error'?`<input type="checkbox" class="sel" data-id="${x.id}" ${SEL.has(x.id)?'checked':''} style="width:26px;height:26px;flex:0 0 26px;accent-color:#E9B949" aria-label="Bifează pentru film">`:'<span style="width:26px;flex:0 0 26px"></span>'}
       ${x.thumb?`<button class="ath" onclick="${x.kind==='photo'?`showImg('${x.url}')`:`play('${x.url}')`}" aria-label="Vezi materialul"><img src="${x.thumb}" alt="" loading="lazy">${x.kind==='video'?'<span>▶</span>':''}</button>`:`<div class="ath" style="display:flex;align-items:center;justify-content:center;font-size:28px">✍️</div>`}
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
         <span class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.kind==='photo'?'Poză':x.kind==='phrase'?'Idee: '+esc(x.text):'Clip video'} · ${new Date(x.created+'Z').toLocaleDateString('ro-RO',{day:'numeric',month:'short'})}</span>

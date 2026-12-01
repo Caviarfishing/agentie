@@ -25,7 +25,7 @@ TIMEZONE = os.getenv("TZ_NAME", "Europe/Bucharest")
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")   # subtitrări; "small" merge bine pe 2 procesoare
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")   # subtitrări; "base" e de ~3 ori mai rapid ca "small" pe 2 procesoare
 
 FONT_BOLD = os.getenv("FONT_BOLD", str(BASE / "fonts" / "Inter-Black.otf"))
 FONT_SEMI = os.getenv("FONT_SEMI", str(BASE / "fonts" / "Inter-Bold.otf"))

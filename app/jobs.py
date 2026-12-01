@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlmodel import select
 
 from . import pipeline
-from .config import PLAN_HOUR, PUBLIC_URL, TIMEZONE, brands
+from .config import DATA as DATA_DIR, PLAN_HOUR, PUBLIC_URL, TIMEZONE, brands
 from .db import Asset, Clip, Job, Post, session
 from .publish import networks
 from .strategy.growth import plan_day
@@ -97,6 +97,8 @@ def _worker():
     while True:
         jid, (kind, *args) = work.get()
         _mark(jid, "running")
+        busy = DATA_DIR / "busy"
+        busy.write_text(kind)
         ok = True
         try:
             if kind == "asset":
@@ -129,6 +131,8 @@ def _worker():
             log.exception("job")
         finally:
             _mark(jid, "done" if ok else "error")
+            if work.qsize() == 0:
+                busy.unlink(missing_ok=True)
             work.task_done()
 
 

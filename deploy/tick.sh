@@ -1,8 +1,12 @@
 #!/bin/sh
-# O verificare: dacă pe GitHub e versiune nouă, o aplică imediat.
+# O verificare: dacă pe GitHub e versiune nouă, o aplică — dar nu în mijlocul unui montaj
+# (așteaptă până termină agentul, cel mult 25 de minute).
 cd /opt/agentie || exit 0
 git fetch -q origin main || exit 0
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && exit 0
+if [ -f data/busy ] && [ -n "$(find data/busy -mmin -25 2>/dev/null)" ]; then
+  exit 0
+fi
 changed=$(git diff --name-only HEAD origin/main)
 git reset -q --hard origin/main
 if echo "$changed" | grep -qv '^app/'; then

@@ -1,0 +1,10 @@
+fastapi==0.115.*
+uvicorn[standard]
+python-multipart
+sqlmodel>=0.0.22
+pydantic>=2.7
+apscheduler>=3.10,<4
+httpx
+anthropic
+numpy
+faster-whisper

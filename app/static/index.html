@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1A2E">
+<title>Agenția</title>
+<style>
+:root{--bg:#0B1A2E;--card:#13263F;--line:#22395A;--txt:#F3F5F8;--mut:#A9B6C8;--acc:#E9B949;--ok:#34D399;--bad:#F87171}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+header h1{font-size:18px;margin:0;flex:1}select,input,textarea,button{font:inherit}
+select,input,textarea{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+textarea{min-height:84px;resize:vertical}
+main{padding:14px 16px;max-width:720px;margin:0 auto}section{display:none}section.on{display:block}
+h2{font-size:17px;margin:18px 0 10px}.mut{color:var(--mut);font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#1B1300;font-weight:700;cursor:pointer;text-decoration:none}
+.btn.sec{background:transparent;color:var(--txt);border:1px solid var(--line)}.btn.bad{background:transparent;color:var(--bad);border:1px solid #5b2a2a}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}
+.drop{border:2px dashed var(--acc);border-radius:18px;padding:26px 14px;text-align:center;background:#102238;cursor:pointer;display:block}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#22395A;color:var(--txt)}
+.chip.pending{background:#3b3413;color:var(--acc)}.chip.approved{background:#12392d;color:var(--ok)}.chip.published{background:#173a5e;color:#93C5FD}.chip.failed,.chip.error{background:#3d1d1d;color:var(--bad)}
+.post{display:flex;gap:12px}.post video{width:132px;height:234px;border-radius:12px;background:#000;object-fit:cover;flex-shrink:0}
+.post .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.grid img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;display:block}
+.stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat .card{margin:0}.big{font-size:22px;font-weight:800}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0E2036;border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--mut);font-size:12px;font-weight:600;padding:8px 0;min-height:52px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
+.bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dialog video{max-height:86vh;max-width:96vw;display:block}
+</style>
+</head>
+<body>
+<header><h1>Agenția TikTok</h1><select id="brand" aria-label="Brand" style="width:auto"></select></header>
+<main>
+<section id="t-up" class="on">
+  <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul le taie, pune hook, subtitrări, muzică și face mai multe variante pentru TikTok</span></label>
+  <input id="files" type="file" accept="video/*,image/*" multiple hidden>
+  <div id="picked" class="mut" style="margin:8px 2px"></div>
+  <label class="mut" for="phrase">Sau scrie o idee (devine clip peste imaginile tale)</label>
+  <textarea id="phrase" placeholder="ex: 3 greșeli care te lasă fără crap toamna"></textarea>
+  <div style="margin:10px 0"><button class="btn" id="go" style="width:100%">Trimite agentului</button></div>
+  <div class="bar" id="upbar" hidden><i></i></div>
+  <h2>În lucru</h2><div id="assets"></div>
+  <h2>Clipuri generate</h2><div class="grid" id="clips"></div>
+</section>
+<section id="t-ok">
+  <div class="row"><button class="btn" id="allok">Aprobă tot</button><button class="btn sec" id="plan">Pregătește planul de mâine</button></div>
+  <p class="mut">Nimic nu se publică fără aprobarea ta. Poți schimba textul și ora înainte să aprobi.</p>
+  <div id="pending"></div>
+</section>
+<section id="t-cal"><div id="cal"></div></section>
+<section id="t-res">
+  <div class="stat" id="tot"></div>
+  <h2>Ce merge (învățat din rezultate)</h2><div id="best" class="card mut">Încă nu sunt destule date.</div>
+  <button class="btn sec" id="ai" style="width:100%;margin-top:6px">Analiza agentului: ce facem mai mult</button>
+  <div id="review"></div>
+</section>
+</main>
+<dialog id="dlg"><video id="dv" controls playsinline></video></dialog>
+<nav>
+  <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
+  <button data-t="t-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Aprobă <span id="cnt"></span></button>
+  <button data-t="t-cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
+  <button data-t="t-res"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Rezultate</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s), B=()=>$('#brand').value;
+const NET={tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube Shorts',facebook:'Facebook'};
+const ST={pending:'de aprobat',approved:'aprobat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
+const FMT={teaser:'Teaser',moment:'Moment-cheie',poveste:'Poveste','poveste-multi':'Poveste din mai multe clipuri',poze:'Din poze',fraza:'Din frază',date:'Clip zilnic din date'};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function j(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json()}
+function fd(o){const f=new FormData();for(const k in o)f.append(k,o[k]);return f}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');load()});
+function play(u){$('#dv').src=u;$('#dlg').showModal();$('#dv').play()}
+$('#dlg').onclick=e=>{if(e.target.id==='dlg'){$('#dv').pause();$('#dlg').close()}};
+$('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
+$('#go').onclick=()=>{
+  const f=new FormData();f.append('brand',B());f.append('phrase',$('#phrase').value);
+  for(const x of $('#files').files)f.append('files',x);
+  if(!$('#files').files.length&&!$('#phrase').value.trim())return;
+  const x=new XMLHttpRequest();x.open('POST','/api/upload');$('#upbar').hidden=false;
+  x.upload.onprogress=e=>{$('#upbar i').style.width=(e.loaded/e.total*100)+'%'};
+  x.onload=()=>{$('#upbar').hidden=true;$('#files').value='';$('#phrase').value='';$('#picked').textContent='';load()};
+  x.send(f)};
+$('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd({brand:B()})});load()};
+$('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created+' postări propuse');load()};
+$('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};
+  $('#review').innerHTML=`<div class="card"><p>${esc(v.summary)}</p>${(v.do_more||[]).length?'<b>Mai mult:</b><ul>'+v.do_more.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.do_less||[]).length?'<b>Mai puțin:</b><ul>'+v.do_less.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}${(v.ideas||[]).length?'<b>Idei de filmat:</b><ul>'+v.ideas.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}</div>`};
+async function act(id,action){const c=$('#c'+id),w=$('#w'+id);await j('/api/posts/'+id,{method:'POST',body:fd({action,caption:c.value,when:w.value})});load()}
+function postCard(p,edit){return `<div class="card post">
+  <video preload="none" poster="${p.clip.thumb}" src="${p.clip.url}" controls playsinline></video>
+  <div class="body"><div class="row" style="flex:0"><span class="chip ${p.status}">${ST[p.status]||p.status}</span><b style="flex:2">${NET[p.platform]}</b></div>
+  <div class="mut">${FMT[p.clip.fmt]||p.clip.fmt} · ${Math.round(p.clip.duration)} s · hook: „${esc(p.clip.hook)}”</div>
+  ${edit?`<input type="datetime-local" id="w${p.id}" value="${p.when}" aria-label="Ora postării"><textarea id="c${p.id}" aria-label="Text postare">${esc(p.caption)}</textarea>
+  <div class="row"><button class="btn" onclick="act(${p.id},'approve')">Aprobă</button><button class="btn bad" onclick="act(${p.id},'reject')">Respinge</button></div>`
+  :`<div class="mut">${p.when.replace('T',' ')}${p.status==='published'?` · ${p.views} vizualizări · ${p.likes} aprecieri · ${p.comments} comentarii`:''}</div>
+  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div><a class="btn sec" href="${p.clip.url}" download>Descarcă clipul</a>`:''}`}
+  </div></div>`}
+async function load(){
+  const b=B();if(!b)return;
+  const pend=await j('/api/posts?status=pending&days=14&brand='+b);$('#cnt').textContent=pend.length?'('+pend.length+')':'';
+  if($('#t-up').classList.contains('on')){
+    const a=await j('/api/assets?brand='+b);
+    $('#assets').innerHTML=a.length?a.slice(0,8).map(x=>`<div class="card row" style="align-items:center"><span style="flex:3">${esc(x.name)}</span><span class="chip ${x.status}" style="flex:0 0 auto">${ST[x.status]||x.status}</span>${x.error?`<div class="mut" style="flex-basis:100%;color:var(--bad)">${esc(x.error)}</div>`:''}</div>`).join(''):'<p class="mut">Nimic încă.</p>';
+    const c=await j('/api/clips?brand='+b);
+    $('#clips').innerHTML=c.map(x=>`<a href="#" onclick="play('${x.url}');return false" aria-label="${esc(x.hook)}"><img src="${x.thumb}" alt="${esc(FMT[x.fmt]||x.fmt)}"></a>`).join('')||'<p class="mut">Încă niciun clip.</p>';
+    if(a.some(x=>x.status==='new'||x.status==='processing'))setTimeout(load,6000);
+  }
+  if($('#t-ok').classList.contains('on'))$('#pending').innerHTML=pend.map(p=>postCard(p,true)).join('')||'<p class="mut">Nimic de aprobat. Apasă „Pregătește planul de mâine”.</p>';
+  if($('#t-cal').classList.contains('on')){
+    const all=(await j('/api/posts?days=14&brand='+b)).filter(p=>p.status!=='rejected');const by={};
+    all.forEach(p=>{(by[p.when.slice(0,10)]??=[]).push(p)});
+    $('#cal').innerHTML=Object.keys(by).map(d=>`<h2>${new Date(d).toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})}</h2>`+by[d].map(p=>postCard(p,false)).join('')).join('')||'<p class="mut">Calendarul e gol.</p>';
+  }
+  if($('#t-res').classList.contains('on')){
+    const r=await j('/api/insights?brand='+b);
+    $('#tot').innerHTML=Object.entries(r.totals).map(([k,v])=>`<div class="card"><div class="mut">${NET[k]} · ${v.posts} postări</div><div class="big">${v.views.toLocaleString('ro-RO')}</div><div class="mut">vizualizări · ${v.comments} comentarii · ${v.shares} distribuiri</div></div>`).join('')||'<p class="mut">Rezultatele apar după primele postări publicate.</p>';
+    const K={fmt:'Format',hook:'Tip hook',hour:'Ora',dur:'Durată (s)'};
+    if(r.best.length)$('#best').innerHTML=r.best.map(x=>`<div>${NET[x.platform]}: ${K[x.kind]} <b>${esc(FMT[x.value]||x.value)}</b> — scor ${x.score} (${x.n} postări)</div>`).join('');
+  }
+}
+(async()=>{const br=await j('/api/brands');$('#brand').innerHTML=Object.entries(br).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('');$('#brand').onchange=load;load()})();
+</script>
+</body>
+</html>

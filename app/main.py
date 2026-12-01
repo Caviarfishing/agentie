@@ -37,48 +37,99 @@ def _stored() -> str:
     return PASSFILE.read_text().strip() if PASSFILE.exists() else ""
 
 
-def auth(c: HTTPBasicCredentials = Depends(security)):
+def _secret() -> bytes:
+    f = DATA / "cookie.key"
+    if not f.exists():
+        f.write_text(secrets.token_hex(32))
+    return f.read_text().strip().encode()
+
+
+def _token() -> str:
+    import hmac
+    return hmac.new(_secret(), _stored().encode(), "sha256").hexdigest()
+
+
+def _ok(request: Request) -> bool:
     st = _stored()
-    if not st or not secrets.compare_digest(_h(c.password), st):
-        raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
-
-
-def security_sync(request: Request) -> HTTPBasicCredentials:
-    import base64
+    if not st:
+        return False
+    ck = request.cookies.get("ac", "")
+    if ck and secrets.compare_digest(ck, _token()):
+        return True
     h = request.headers.get("authorization", "")
-    if not h.lower().startswith("basic "):
-        raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
-    u, _, p = base64.b64decode(h[6:]).decode("utf-8", "replace").partition(":")
-    return HTTPBasicCredentials(username=u, password=p)
+    if h.lower().startswith("basic "):
+        import base64
+        _, _, p = base64.b64decode(h[6:]).decode("utf-8", "replace").partition(":")
+        return secrets.compare_digest(_h(p), st)
+    return False
+
+
+def auth(request: Request):
+    if not _ok(request):
+        raise HTTPException(401, "Neautentificat")
+
+
+def _logged(resp):
+    resp.set_cookie("ac", _token(), max_age=3600 * 24 * 365, httponly=True, secure=True, samesite="lax")
+    return resp
 
 
 SETUP = """<!doctype html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alege parola</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><style>body{margin:0;background:#0B1A2E;color:#F3F5F8;font:16px system-ui;display:flex;min-height:100vh;align-items:center;justify-content:center}
 form{width:min(92vw,380px);display:flex;flex-direction:column;gap:12px}input,button{font:inherit;padding:14px;border-radius:12px;border:1px solid #22395A;background:#13263F;color:#F3F5F8}
 button{background:#E9B949;color:#1B1300;font-weight:700;border:0}</style></head><body><form method="post" action="/setup">
-<h1 style="font-size:22px;margin:0">Agenția TikTok</h1><p style="margin:0;color:#A9B6C8">Alege parola cu care vei intra în aplicație (minim 8 caractere).</p>
-<label for="p">Parola</label><input id="p" name="parola" type="password" minlength="8" required autocomplete="new-password">
-<button>Salvează parola</button></form></body></html>"""
+<h1 style="font-size:22px;margin:0">Agent Caviar</h1><p style="margin:0;color:#A9B6C8">Alege parola cu care vei intra în aplicație (minim 8 caractere).</p>
+<label for="p">Parola nouă</label><input id="p" name="parola" type="password" minlength="8" required autocomplete="new-password">
+<button>Salvează parola și intră</button></form></body></html>"""
+
+LOGIN = SETUP.replace('action="/setup"', 'action="/login"').replace(
+    "Alege parola cu care vei intra în aplicație (minim 8 caractere).", "Scrie parola ca să intri.").replace(
+    "Parola nouă", "Parola").replace('minlength="8" ', "").replace("new-password", "current-password").replace(
+    "Salvează parola și intră", "Intră").replace("<title>Alege parola</title>", "<title>Agent Caviar</title>")
 
 
 @app.get("/setup", response_class=HTMLResponse)
 def setup_page():
     if _stored():
-        return RedirectResponse("/")
+        return RedirectResponse("/login")
     return SETUP
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(err: int = 0):
+    if not _stored():
+        return RedirectResponse("/setup")
+    return LOGIN.replace("Scrie parola ca să intri.", "Parolă greșită. Încearcă din nou.") if err else LOGIN
+
+
+@app.post("/login")
+def login(parola: str = Form(...)):
+    if _stored() and secrets.compare_digest(_h(parola.strip()), _stored()):
+        return _logged(RedirectResponse("/", status_code=303))
+    time.sleep(1)
+    return RedirectResponse("/login?err=1", status_code=303)
 
 
 @app.post("/setup")
 def setup_save(parola: str = Form(...)):
     # parola se poate alege o singură dată, în primele 24 de ore după instalare
-    if _stored() or len(parola) < 8 or time.time() - DATA.stat().st_ctime > 86400:
-        raise HTTPException(403, "Parola e deja setată.")
-    PASSFILE.write_text(_h(parola))
-    return RedirectResponse("/", status_code=303)
+    if _stored():
+        return RedirectResponse("/login", status_code=303)
+    first = DATA / "instalat"
+    if not first.exists():
+        first.write_text(str(time.time()))
+    if time.time() - float(first.read_text() or 0) > 86400 * 3:
+        return HTMLResponse(SETUP.replace("Alege parola cu care", "Timpul pentru alegerea parolei a expirat. Cere-i lui Claude să-l redeschidă. Parola cu care"), 403)
+    if len(parola.strip()) < 8:
+        return HTMLResponse(SETUP.replace("(minim 8 caractere).", "(minim 8 caractere). <b style='color:#F87171'>Parola e prea scurtă.</b>"))
+    PASSFILE.write_text(_h(parola.strip()))
+    return _logged(RedirectResponse("/", status_code=303))
 
 
 @app.on_event("startup")
 def _start():
+    if not (DATA / "instalat").exists():
+        (DATA / "instalat").write_text(str(time.time()))
     init_db()
     jobs.start()
 
@@ -87,7 +138,8 @@ def _start():
 def index(request: Request):
     if not _stored():
         return RedirectResponse("/setup")
-    auth(security_sync(request))
+    if not _ok(request):
+        return RedirectResponse("/login")
     return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
 

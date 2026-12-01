@@ -53,7 +53,7 @@ def security_sync(request: Request) -> HTTPBasicCredentials:
 
 
 SETUP = """<!doctype html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Alege parola</title><style>body{margin:0;background:#0B1A2E;color:#F3F5F8;font:16px system-ui;display:flex;min-height:100vh;align-items:center;justify-content:center}
+<title>Alege parola</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><style>body{margin:0;background:#0B1A2E;color:#F3F5F8;font:16px system-ui;display:flex;min-height:100vh;align-items:center;justify-content:center}
 form{width:min(92vw,380px);display:flex;flex-direction:column;gap:12px}input,button{font:inherit;padding:14px;border-radius:12px;border:1px solid #22395A;background:#13263F;color:#F3F5F8}
 button{background:#E9B949;color:#1B1300;font-weight:700;border:0}</style></head><body><form method="post" action="/setup">
 <h1 style="font-size:22px;margin:0">Agenția TikTok</h1><p style="margin:0;color:#A9B6C8">Alege parola cu care vei intra în aplicație (minim 8 caractere).</p>
@@ -89,6 +89,22 @@ def index(request: Request):
         return RedirectResponse("/setup")
     auth(security_sync(request))
     return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+
+
+STATIC = Path(__file__).parent / "static"
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/icons/{name}")
+def icons(name: str):
+    p = STATIC / "icons" / os.path.basename(name)
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p)
 
 
 @app.get("/files/{name}")

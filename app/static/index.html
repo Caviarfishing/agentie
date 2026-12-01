@@ -81,7 +81,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <details class="pref"><summary>Stil montaj: <span id="upsum" style="margin-left:6px;color:var(--acc)">Automat</span></summary>
     <p class="mut">Pe „Automat” agentul alege singur ce merge mai bine. Poți schimba oricând după, la „Refă”.</p>
     <div id="up-pref"></div></details>
-  <div style="margin:10px 0"><button class="btn" id="go" style="width:100%">Trimite agentului</button></div>
+  <div style="margin:10px 0"><button class="btn" id="go" style="width:100%">Trimite ideea agentului</button></div>
   <div class="bar" id="upbar" hidden><i></i></div>
   <h2>Colaj recap (tip trailer)</h2>
   <div class="card"><p class="mut" style="margin-top:0">Tăieturi rapide cu flash-uri, apoi se oprește pe cea mai tare captură, cu titlul mare peste ea.</p>
@@ -354,7 +354,7 @@ async function send(now){await j('/api/posts/new',{method:'POST',body:fd({clip_i
 $('#psched').onclick=()=>send(false);$('#pnow').onclick=()=>send(true);
 
 // ---------- restul ----------
-$('#files').onchange=()=>{$('#picked').textContent=[...$('#files').files].map(f=>f.name).join(', ')};
+$('#files').onchange=()=>{if($('#files').files.length)$('#go').onclick()};   // pleacă direct la încărcare
 // ---------- încărcare care se reia: fișierele stau în telefon (IndexedDB) până ajung complet pe server ----------
 const UQ={db:null};
 function idb(){return UQ.db||(UQ.db=new Promise((ok,ko)=>{const r=indexedDB.open('agent-up',1);r.onupgradeneeded=()=>r.result.createObjectStore('q',{keyPath:'uid'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))}
@@ -373,7 +373,7 @@ async function runUploads(){if(UPRUN)return;UPRUN=true;
       const r=await fetch(`/api/up/${x.uid}?offset=${off}`,{method:'PUT',body:x.file.slice(off,end)});
       if(!r.ok)throw new Error('upload');off=(await r.json()).received}
     await j(`/api/up/${x.uid}/done`,{method:'POST',body:fd({brand:x.brand,batch:x.batch,name:x.name,size:x.size,style:x.style,frame:x.frame,look:x.look})});
-    await qDel(x.uid);
+    await qDel(x.uid);load();
     if(!(await qAll()).some(y=>y.batch===x.batch))await j('/api/up_batch_done',{method:'POST',body:fd({brand:x.brand,batch:x.batch})});
     load()}}
   catch(e){setTimeout(()=>{UPRUN=false;runUploads()},5000);return}
@@ -389,7 +389,7 @@ $('#go').onclick=async()=>{
   for(const f of files)await qPut({uid:batch+'-'+Math.random().toString(36).slice(2,10),file:f,name:f.name,size:f.size,brand:B(),batch,...pp});
   $('#files').value='';$('#phrase').value='';$('#picked').textContent='';
   toast(files.length?'Încărcarea a pornit. Poți naviga prin aplicație: continuă singură, chiar dacă ieși și revii.':'Am trimis ideea.');
-  runUploads();load()};
+  runUploads();go('t-up');load()};
 $('#allok').onclick=async()=>{await j('/api/approve_all',{method:'POST',body:fd({brand:B()})});load()};
 $('#plan').onclick=async()=>{const r=await j('/api/plan',{method:'POST',body:fd({brand:B()})});alert(r.created?r.created+' postări propuse din galeria ta':'Nu sunt clipuri noi în Galerie pentru plan.');load()};
 $('#ai').onclick=async()=>{$('#review').innerHTML='<p class="mut">Agentul analizează…</p>';const r=await j('/api/insights?ai=1&brand='+B());const v=r.review||{};
@@ -464,6 +464,11 @@ async function load(){
         <span class="chip ${x.status}" style="align-self:flex-start">${ST[x.status]||x.status}</span>
         <div class="row" style="gap:6px">${x.status==='done'?`<button class="btn sec sm" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}<button class="btn bad sm" style="flex:0 0 auto" onclick="delAsset(this,${x.id})">🗑</button></div>
         ${x.error?`<div class="mut" style="color:var(--bad)">${esc(x.error).slice(0,200)}</div>`:''}</div></div>`).join(''):'<p class="mut">Nimic încă.</p>';
+    const pend=await qAll().catch(()=>[]);
+    if(pend.length){$('#assets').insertAdjacentHTML('afterbegin',pend.map(x=>{const u=URL.createObjectURL(x.file);const v=(x.file.type||'').startsWith('video');
+      return `<div class="card" style="display:flex;gap:12px;align-items:center;opacity:.85"><span style="width:26px;flex:0 0 26px"></span>
+      <div class="ath">${v?`<video src="${u}#t=1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`:`<img src="${u}" alt="">`}</div>
+      <div style="flex:1;min-width:0"><span class="mut">${v?'Clip video':'Poză'} · ${esc(x.name)}</span><br><span class="chip processing">⏳ se încarcă</span></div></div>`}).join(''))}
     if(a.some(x=>x.status==='new'||x.status==='processing'))poll=setTimeout(load,8000)}
   if(on('t-new')){$('#newc').innerHTML=nw.map(c=>clipCard(c,'new')).join('')||'<p class="mut">Niciun clip nou. Încarcă materiale în prima filă.</p>';wire($('#newc'));
     if(nw.some(c=>c.status==='regenerare'))poll=setTimeout(load,10000)}

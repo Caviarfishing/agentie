@@ -323,6 +323,13 @@ async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[Upl
     return {"batch": batch, "assets": ids}
 
 
+@app.post("/api/propose", dependencies=[Depends(auth)])
+def propose_now(brand: str = Form(...), count: int = Form(3)):
+    """Agentul analizează toată galeria și face propuneri de clipuri."""
+    jobs.work.put(("propose", brand, max(1, min(10, count))))
+    return {"ok": True}
+
+
 @app.post("/api/films", dependencies=[Depends(auth)])
 async def films_from_selected(request: Request):
     """Film (sau mai multe variante) din materialele bifate."""

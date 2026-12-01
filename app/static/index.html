@@ -62,7 +62,10 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <button class="icon" id="gear" aria-label="Setări"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <main>
 <section id="t-up" class="on">
-  <div class="card" style="margin-top:0"><b style="font-size:17px">Cere agentului</b>
+  <div class="card" style="margin-top:0"><b style="font-size:17px">Propuneri de la agent</b>
+    <p class="mut" style="margin:4px 0 8px">Agentul trece prin tot ce ai încărcat, alege ce e mai interesant și face singur clipuri. Face asta și în fiecare noapte.</p>
+    <div class="opts" id="propn"></div><button class="btn" id="propgo" style="width:100%">Propune-mi clipuri acum</button></div>
+  <div class="card"><b style="font-size:17px">Cere agentului</b>
     <p class="mut" style="margin:4px 0 8px">Scrie sau dictează (🎤 de pe tastatură) ce vrei din toată galeria. Ex: „un clip cu toate capturile de noapte”, „film din ieșirea de sâmbătă, cu accent pe luptă”.</p>
     <textarea id="ask" placeholder="Ce clip vrei?"></textarea>
     <label>Câte clipuri</label><div class="opts" id="askn"></div>
@@ -293,6 +296,8 @@ $('#rsGo').onclick=async()=>{const p=prefs($('#rs-pref'));history.back();
   if(RMODE==='asset'){p.count=$('#rs-cnt').dataset.v;await j(`/api/assets/${RCID}/remake`,{method:'POST',body:fd(p)});toast(p.count+' clipuri noi se fac. Apar în „Noi”.')}
   else{await j(`/api/clips/${RCID}/regen`,{method:'POST',body:fd(p)});toast('Se reface. Durează câteva minute.')}load()};
 prefBox($('#up-pref'),()=>{const p=prefs($('#up-pref'));const n=[STY,FRM,LK].map((L,i)=>Object.fromEntries(L)[Object.values(p)[i]]).filter(x=>x!=='Automat');$('#upsum').textContent=n.join(' · ')||'Automat'});
+chips($('#propn'),[['3','3 clipuri'],['5','5 clipuri'],['10','10 clipuri']],'3');
+$('#propgo').onclick=async()=>{await j('/api/propose',{method:'POST',body:fd({brand:B(),count:$('#propn').dataset.v})});toast('Agentul analizează galeria. Propunerile apar în „Noi”.')};
 chips($('#askn'),[['auto','cât scriu'],['1','1'],['3','3'],['5','5'],['10','10']],'auto');
 chips($('#rdays'),[['30','Ultima lună'],['90','Ultimele 3 luni'],['365','Tot anul']],'90');
 $('#rgo').onclick=async()=>{const b=$('#rgo');b.disabled=true;await j('/api/recap',{method:'POST',body:fd({brand:B(),title:$('#rtitle').value,days:$('#rdays').dataset.v})});

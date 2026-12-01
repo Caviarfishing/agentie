@@ -38,6 +38,9 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "propose":
+                msg = pipeline.propose_clips(*args)
+                notify("Propuneri noi de la agent", msg + ". Le găsești în fila Noi.")
             elif kind == "selected":
                 pipeline.make_selected(*args)
                 notify("Filmele din clipurile alese sunt gata", "Le găsești în fila Noi.")
@@ -136,6 +139,10 @@ def nightly():
             pipeline.daily_data_clip(key)
         except Exception:
             log.exception("clip zilnic")
+        try:   # în fiecare noapte agentul trece prin galerie și propune clipuri noi
+            pipeline.propose_clips(key, 3)
+        except Exception:
+            log.exception("propuneri")
         posts = plan_day(key)
         if posts:
             notify(f"{len(posts)} postări de aprobat", f"Planul de mâine pentru {brands()[key]['name']} e gata.")

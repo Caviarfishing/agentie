@@ -267,6 +267,64 @@ def make_films(brand_key: str, request: str = "", count: int = 1) -> str:
     return f"{count} clipuri: {last}"[:200]
 
 
+def propose_clips(brand_key: str, n: int = 3) -> str:
+    """Propuneri de la agent: analizează toată galeria și face singur clipurile care i se par interesante."""
+    from .db import get_setting, set_setting
+    b = get_brand(brand_key)
+    lib, sources = library_summary(brand_key)
+    if not lib:
+        return "Galeria e goală."
+    done = json.loads(get_setting("propuneri_facute") or "[]")
+    ideas = brain.propose(b, lib, n, done)
+    made = 0
+    for idea in ideas:
+        ids = [int(x) for x in idea.get("assets", []) if int(x) in sources] or None
+        try:
+            make_film(brand_key, idea.get("request", idea.get("title", "")), ids, durata=idea.get("durata", ""))
+            done.append(idea.get("title", ""))
+            made += 1
+        except Exception:
+            log.error(traceback.format_exc())
+    if not ideas:
+        # fără regizor AI: alegem după analiza de mișcare/sunet — cele mai vii clipuri, ieșirile întregi și un recap
+        rnd = random.Random()
+        with session() as s:
+            vids = s.exec(select(Asset).where(Asset.brand == brand_key, Asset.kind == "video", Asset.status == "done")).all()
+        def energy(a):
+            try:
+                sc = json.loads(a.analysis)["an"]["score"]
+                return sum(sorted(sc)[-20:])
+            except Exception:
+                return 0
+        vids = sorted(vids, key=energy, reverse=True)
+        batches = {}
+        for v in vids:
+            batches.setdefault(v.batch, []).append(v.id)
+        plans = []
+        if vids:
+            plans.append(("remake", vids[0].id))
+        for bt, ids in batches.items():
+            if len(ids) >= 2:
+                plans.append(("film", ids))
+        if len(vids) >= 3:
+            plans.append(("recap", None))
+        while len(plans) < n and vids:
+            plans.append(("remake", rnd.choice(vids[:5]).id))
+        for kind, arg in plans[:n]:
+            try:
+                if kind == "remake":
+                    remake_asset(arg, 1)
+                elif kind == "film":
+                    make_selected(brand_key, arg, 1, "30-60")
+                else:
+                    make_recap(brand_key, "", 90)
+                made += 1
+            except Exception:
+                log.error(traceback.format_exc())
+    set_setting("propuneri_facute", json.dumps(done[-60:], ensure_ascii=False))
+    return f"{made} propuneri noi"
+
+
 def make_selected(brand_key: str, ids: list[int], count: int = 2, durata: str = "30-60", request: str = "",
                   style: str = "auto", look: str = "auto") -> None:
     """Filme din materialele bifate de tine: fiecare variantă e altfel (altă poveste, alt stil, alt ritm)."""

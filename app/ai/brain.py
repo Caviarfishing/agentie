@@ -236,6 +236,21 @@ def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: lis
     return r if r and r.get("hook") else None
 
 
+def propose(brand: dict, library: list[dict], n: int, done: list[str]) -> list[dict]:
+    """Agentul se uită prin toată galeria și propune singur clipuri interesante (ce combinații merită făcute)."""
+    if not _client() or not library:
+        return []
+    prompt = (f"{_prefs()}GALERIA (clipurile analizate): {json.dumps(library, ensure_ascii=False)[:50000]}\n"
+              f"Idei deja făcute (nu le repeta): {done[-30:]}\n"
+              f"Propune {n} clipuri TikTok diferite care merită făcute din galeria asta: teme clare (o luptă, o captură, "
+              "o dimineață pe apă, o ieșire întreagă, cele mai tari momente ale lunii, ceva amuzant), fiecare cu clipurile "
+              "potrivite (id-uri) și o cerere scurtă pentru regizor, care respectă logica poveștii.\n"
+              "JSON: {\"ideas\": [{\"title\": \"...\", \"assets\": [0], \"request\": \"ce să facă regizorul\", "
+              "\"durata\": \"15-30|30-60|60-90\"}]}")
+    r = _ask(_system(brand), prompt, max_tokens=2000)
+    return (r or {}).get("ideas", [])[:n]
+
+
 def video_ideas(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[str] | None = None) -> dict:
     r = direct(brand, path, an, transcript, avoid)
     if r:

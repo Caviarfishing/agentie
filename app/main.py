@@ -249,6 +249,24 @@ def admin_requeue(tok: str):
     return {"requeued": len(rows)}
 
 
+@app.get("/admin/{tok}/retry_jobs")
+def admin_retry_jobs(tok: str, kind: str = "selected"):
+    """Repune în coadă lucrările căzute (ex. filmele din materialele bifate)."""
+    import json as _json
+    from .db import Job
+    _admin(tok)
+    with session() as s:
+        rows = s.exec(select(Job).where(Job.status == "error", Job.kind == kind)).all()
+        items = [(j.kind, *_json.loads(j.args or "[]")) for j in rows]
+        for j in rows:
+            j.status = "done"
+            s.add(j)
+        s.commit()
+    for it in items:
+        jobs.work.put(tuple(it))
+    return {"requeued": len(items)}
+
+
 @app.get("/admin/{tok}/retry_posts")
 def admin_retry_posts(tok: str):
     """Postările căzute revin la programat (pleacă la următorul minut)."""

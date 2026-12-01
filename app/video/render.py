@@ -339,8 +339,46 @@ def _image_clip(p: Part, tmp: str, k: int) -> Part:
                    frame="normal", shake=False, mute=True)
 
 
+def proxy(src: str) -> str:
+    """Copie ușoară a clipului original (latura mică 1080, 30 fps, H.264), făcută o singură dată.
+    Clipurile de pe telefon (4K, HEVC, 60 fps) deschise de mai multe ori odată umpleau memoria serverului."""
+    import hashlib
+    from ..config import MEDIA
+    if not os.path.exists(src):
+        return src
+    d = MEDIA / ".proxy"
+    d.mkdir(parents=True, exist_ok=True)
+    st = os.stat(src)
+    dst = d / (hashlib.sha1(f"{src}{st.st_size}{st.st_mtime}".encode()).hexdigest()[:16] + ".mp4")
+    if dst.exists() and dst.stat().st_size > 0:
+        return str(dst)
+    try:
+        info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                               "stream=width,height,codec_name,r_frame_rate", "-of", "csv=p=0", src],
+                              capture_output=True, text=True, timeout=60).stdout.strip().split(",")
+        w, h, codec = int(info[1]), int(info[2]), info[0]
+        num, den = (info[3].split("/") + ["1"])[:2]
+        fps = float(num) / float(den or 1)
+        if codec == "h264" and min(w, h) <= 1080 and fps <= 31:
+            return src           # e deja ușor
+    except Exception:
+        pass
+    tmpd = str(dst) + ".part.mp4"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf",
+                        "scale='if(lt(iw,ih),min(1080,iw),-2)':'if(lt(iw,ih),-2,min(1080,ih))',fps=30,format=yuv420p",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-g", "30",
+                        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmpd], capture_output=True, text=True)
+    if r.returncode == 0:
+        os.replace(tmpd, dst)
+        return str(dst)
+    if os.path.exists(tmpd):
+        os.remove(tmpd)
+    return src
+
+
 def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
-    edit.parts = [_image_clip(p, tmp, k) if p.is_image else p for k, p in enumerate(edit.parts)]
+    from dataclasses import replace as _rp
+    edit.parts = [_image_clip(p, tmp, k) if p.is_image else _rp(p, src=proxy(p.src)) for k, p in enumerate(edit.parts)]
     parts = edit.parts
     tl, total = timeline(parts)
     inputs, chains = [], []
@@ -456,7 +494,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
         mix.append("[mus]")
     chains.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,"
                   f"loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=out:st={total - 0.6:.2f}:d=0.6[aout]")
-    cmd = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(chains),
+    cmd = ["ffmpeg", "-v", "error", "-y", "-filter_threads", "1", *inputs, "-filter_complex", ";".join(chains),
            "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", preset, "-crf", "20",
            "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
            "-t", f"{total:.3f}", out]

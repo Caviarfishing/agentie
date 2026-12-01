@@ -58,6 +58,8 @@ def process_asset(asset_id: int, force: bool = False):
     _set(asset_id, status="processing")
     try:
         if a.kind == "video":
+            from .video.render import proxy
+            proxy(a.path)          # copia ușoară pentru montaj (o dată)
             an = analyze(a.path)
             words = transcribe(a.path)
             transcript = " ".join(w[2] for w in words)

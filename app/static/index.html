@@ -72,6 +72,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
     <button class="btn" id="askgo" style="width:100%;margin-top:8px">Trimite cererea</button></div>
   <label class="drop" for="files"><b style="font-size:17px">Încarcă clipuri sau poze</b><br><span class="mut">Agentul face montaj profesional: slow-motion, tranziții, zoom, culori, subtitrări</span></label>
   <input id="files" type="file" accept="video/*,image/*" multiple hidden>
+  <button class="btn" id="gpgo" style="width:100%;margin-top:8px;background:#fff;color:#1f1f1f">📷 Din Google Photos</button>
   <div id="picked" class="mut" style="margin:8px 2px"></div>
   <label for="phrase">Sau scrie o idee (devine clip peste imaginile tale)</label>
   <textarea id="phrase" placeholder="ex: 3 greșeli care te lasă fără crap toamna"></textarea>
@@ -144,6 +145,13 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
     <button class="btn sec" id="ttsave" style="width:100%;margin-top:8px">Salvează cheile TikTok</button>
     <a class="btn" id="ttgo" href="/tiktok/connect" style="width:100%;margin-top:8px;text-decoration:none">Conectează contul TikTok</a>
     <p class="mut" id="ttredir" style="word-break:break-all"></p></div>
+  <h2>Google Photos</h2>
+  <div class="card"><div id="gst" class="mut"></div>
+    <label for="gid">Client ID (din Google Cloud)</label><input id="gid" autocomplete="off" placeholder="lasă gol dacă e deja pus">
+    <label for="gsec">Client secret</label><input id="gsec" type="password" autocomplete="off" placeholder="lasă gol dacă e deja pus">
+    <button class="btn sec" id="gsave" style="width:100%;margin-top:8px">Salvează cheile Google</button>
+    <a class="btn" href="/google/connect" style="width:100%;margin-top:8px;text-decoration:none">Conectează Google Photos</a>
+    <p class="mut" id="gredir" style="word-break:break-all"></p></div>
   <h2>Regizor AI (Claude)</h2>
   <div class="card"><div id="aist" class="mut"></div>
     <label for="aik">Cheia Claude API (console.anthropic.com)</label><input id="aik" type="password" autocomplete="off" placeholder="sk-ant-...">
@@ -342,7 +350,20 @@ function prefsUI(p){$('#pstyle').value=p.stilul_meu||'';chips($('#pdur'),[['10-1
 $('#psave').onclick=async()=>{prefsUI(await j('/api/prefs',{method:'POST',body:fd({stilul_meu:$('#pstyle').value,durata:$('#pdur').dataset.v})}));toast('Stilul tău e salvat. Regizorul îl folosește de acum.')};
 $('#askgo').onclick=async()=>{const t=$('#ask').value.trim();if(!t)return;const b=$('#askgo');b.disabled=true;
   try{await j('/api/request',{method:'POST',body:fd({brand:B(),text:t,count:$('#askn').dataset.v==='auto'?0:$('#askn').dataset.v})});$('#ask').value='';toast('Am primit cererea. Clipul apare în „Noi” în câteva minute.')}finally{b.disabled=false}};
-function keysUI(s){$('#ttst').innerHTML=s.tiktok_user?'✅ Conectat: <b>'+esc(s.tiktok_user)+'</b>':(s.has_tt_app?'Cheile sunt puse. Apasă „Conectează contul TikTok”.':'Neconectat. Pune întâi cheile aplicației TikTok.');
+function gUI(s){$('#gst').innerHTML=s.g_connected?'✅ Google Photos conectat.':(s.has_g_app?'Cheile sunt puse. Apasă „Conectează Google Photos”.':'Neconectat.');
+  $('#gredir').textContent='Redirect URI pentru Google: '+s.g_redirect}
+$('#gsave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({google_client_id:$('#gid').value,google_client_secret:$('#gsec').value})});$('#gid').value='';$('#gsec').value='';keysUI(r);toast('Salvat.')};
+let GPS='';
+$('#gpgo').onclick=async()=>{let r;try{r=await j('/api/gphotos/start',{method:'POST'})}catch(e){toast('Conectează întâi Google Photos în Setări.');return}
+  GPS=r.id;window.open(r.uri+'/autoclose','_blank');toast('Alege clipurile în Google Photos, apoi revino aici.');pollG()};
+let GPOLL=false;
+async function pollG(){if(!GPS||GPOLL)return;GPOLL=true;try{const r=await j('/api/gphotos/check',{method:'POST',body:fd({brand:B(),sid:GPS})});
+  if(r.done){GPS='';toast('Am primit clipurile din Google Photos. Agentul le descarcă și le montează.');setTimeout(load,4000);return}}catch(e){}
+  finally{GPOLL=false}
+  if(GPS)setTimeout(pollG,4000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&GPS)pollG()});
+if(location.search.includes('google=ok'))setTimeout(()=>toast('Google Photos e conectat.'),500);
+function keysUI(s){gUI(s);$('#ttst').innerHTML=s.tiktok_user?'✅ Conectat: <b>'+esc(s.tiktok_user)+'</b>':(s.has_tt_app?'Cheile sunt puse. Apasă „Conectează contul TikTok”.':'Neconectat. Pune întâi cheile aplicației TikTok.');
   $('#ttredir').textContent='Redirect URI pentru TikTok: '+s.tiktok_redirect;
   $('#aist').innerHTML=s.has_ai?'✅ Regizorul AI e activ: agentul vede scenele din clipuri.':'Inactiv: fără cheie, montajul folosește doar analiza de mișcare și sunet.'}
 $('#ttsave').onclick=async()=>{const r=await j('/api/keys',{method:'POST',body:fd({tiktok_client_key:$('#ttk').value,tiktok_client_secret:$('#tts').value})});$('#ttk').value='';$('#tts').value='';keysUI(r);toast('Salvat.')};

@@ -323,6 +323,69 @@ async def upload(brand: str = Form(...), phrase: str = Form(""), files: list[Upl
     return {"batch": batch, "assets": ids}
 
 
+# ---------- Google Photos ----------
+@app.get("/google/connect", dependencies=[Depends(auth)])
+def google_connect():
+    from . import gphotos
+    cid, sec = gphotos.app_keys()
+    if not (cid and sec):
+        raise HTTPException(400, "Pune întâi Client ID și Client secret Google în Setări.")
+    st = secrets.token_urlsafe(16)
+    set_setting("g_oauth", st)
+    return RedirectResponse(gphotos.auth_url(st))
+
+
+@app.get("/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    from . import gphotos
+    if not _ok(request):
+        return RedirectResponse("/login")
+    st = get_setting("g_oauth")
+    if error or not code or not st or not secrets.compare_digest(state, st):
+        return HTMLResponse(f"<p style='font:18px system-ui;padding:20px'>Conectarea Google nu a mers: {error or 'cerere invalidă'}. <a href='/'>Înapoi</a></p>", 400)
+    gphotos.exchange(code)
+    set_setting("g_oauth", "")
+    return RedirectResponse("/?google=ok")
+
+
+@app.post("/api/gphotos/start", dependencies=[Depends(auth)])
+def gphotos_start():
+    from . import gphotos
+    if not gphotos.connected():
+        raise HTTPException(400, "Conectează întâi Google Photos din Setări.")
+    s = gphotos.new_session()
+    return {"id": s["id"], "uri": s["pickerUri"]}
+
+
+@app.post("/api/gphotos/check", dependencies=[Depends(auth)])
+def gphotos_check(brand: str = Form(...), sid: str = Form(...)):
+    """Dacă ai terminat de ales în Google Photos, serverul descarcă și pornește montajul."""
+    from . import gphotos
+    if get_setting(f"gp_{sid}"):
+        return {"done": True}
+    st = gphotos.session_state(sid)
+    if not st.get("mediaItemsSet"):
+        return {"done": False}
+    set_setting(f"gp_{sid}", "1")
+    import threading
+
+    def run():
+        batch, files = gphotos.download_selected(sid, brand)
+        ids = []
+        with session() as s:
+            for path, kind in files:
+                a = Asset(brand=brand, kind=kind, path=path, batch=batch)
+                s.add(a)
+                s.commit()
+                s.refresh(a)
+                ids.append(a.id)
+        for i in ids:
+            jobs.work.put(("asset", i))
+        jobs.work.put(("batch", brand, batch))
+    threading.Thread(target=run, daemon=True).start()
+    return {"done": True}
+
+
 @app.post("/api/propose", dependencies=[Depends(auth)])
 def propose_now(brand: str = Form(...), count: int = Form(3)):
     """Agentul analizează toată galeria și face propuneri de clipuri."""
@@ -568,14 +631,17 @@ def get_settings():
     k, sec = tiktok_app()
     return {"mentions": get_setting("mentions"), "hashtags": get_setting("hashtags"),
             "has_ai": bool(api_key()), "has_tt_app": bool(k and sec), "tiktok_user": get_setting("caviar_tiktok_user"),
-            "tiktok_redirect": _tt_redirect()}
+            "tiktok_redirect": _tt_redirect(), "has_g_app": bool(get_setting("google_client_id") and get_setting("google_client_secret")),
+            "g_connected": bool(get_setting("google_refresh")), "g_redirect": _tt_redirect().replace("/tiktok/", "/google/")}
 
 
 @app.post("/api/keys", dependencies=[Depends(auth)])
-def save_keys(anthropic_key: str = Form(""), tiktok_client_key: str = Form(""), tiktok_client_secret: str = Form("")):
+def save_keys(anthropic_key: str = Form(""), tiktok_client_key: str = Form(""), tiktok_client_secret: str = Form(""),
+              google_client_id: str = Form(""), google_client_secret: str = Form("")):
     """Cheile se salvează doar pe server (nu se afișează niciodată înapoi). Câmp gol = rămâne cea veche."""
     for k, v in (("anthropic_key", anthropic_key), ("tiktok_client_key", tiktok_client_key),
-                 ("tiktok_client_secret", tiktok_client_secret)):
+                 ("tiktok_client_secret", tiktok_client_secret), ("google_client_id", google_client_id),
+                 ("google_client_secret", google_client_secret)):
         if v.strip():
             set_setting(k, v.strip())
     return get_settings()

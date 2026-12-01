@@ -400,6 +400,33 @@ def gphotos_check(brand: str = Form(...), sid: str = Form(...)):
     return {"done": True}
 
 
+@app.get("/api/queue", dependencies=[Depends(auth)])
+def queue_status():
+    """Ce face agentul acum și ce urmează (cu procentul montajului curent)."""
+    import json as _json
+    from .db import Job
+    from .video.render import PROGRESS
+    with session() as s:
+        q = s.exec(select(Job).where(Job.status == "queued").order_by(Job.id)).all()
+    cur = dict(jobs.CURRENT)
+    out = []
+    if cur:
+        out.append({"label": cur["label"], "running": True, "pct": round(PROGRESS.get("pct", 0)),
+                    "mins": round((time.time() - cur["started"]) / 60, 1)})
+    for j in q[:15]:
+        extra = ""
+        try:
+            a = _json.loads(j.args or "[]")
+            if j.kind == "selected":
+                extra = f" ({len(a[1])} materiale)"
+            elif j.kind == "film":
+                extra = f": „{str(a[1])[:40]}”"
+        except Exception:
+            pass
+        out.append({"label": jobs.LABELS.get(j.kind, j.kind) + extra, "running": False, "pct": 0})
+    return out
+
+
 @app.post("/api/propose", dependencies=[Depends(auth)])
 def propose_now(brand: str = Form(...), count: int = Form(3)):
     """Agentul analizează toată galeria și face propuneri de clipuri."""

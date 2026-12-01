@@ -92,6 +92,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </section>
 <section id="t-new">
   <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip sau apasă ⋯ pentru Text, Muzică, Refă, Descarcă, Șterge.</p>
+  <div id="queue"></div>
   <button class="btn" id="okall" style="width:100%;margin-bottom:10px">Aprobă toate și programează</button>
   <div class="cards" id="newc"></div>
 </section>
@@ -447,6 +448,12 @@ async function shareTT(url,pid){const cap=$('#c'+pid)?$('#c'+pid).value:'';
   location.href=url}
 function nowLocal(){const d=new Date(Date.now()+60000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
 async function pubNow(id){$('#w'+id).value=nowLocal();await act(id,'approve');toast('Pleacă în cel mult un minut (după ce e conectat TikTok).')}
+let qpoll=null;
+async function loadQueue(){clearTimeout(qpoll);let q=[];try{q=await j('/api/queue')}catch(e){}
+  $('#queue').innerHTML=q.length?`<div class="card" style="margin-top:0"><b>Agentul lucrează acum</b>`+q.map((x,i)=>`<div style="margin-top:10px">
+    <div class="mut">${x.running?'⚙️':'⏳ '+(i)+'.'} ${esc(x.label)}${x.running?` · ${x.pct}% · ${x.mins} min`:' · în coadă'}</div>
+    ${x.running?`<div class="bar" style="margin-top:6px"><i style="width:${Math.max(3,x.pct)}%"></i></div>`:''}</div>`).join('')+`</div>`:'';
+  if(q.length&&$('#t-new').classList.contains('on'))qpoll=setTimeout(loadQueue,4000)}
 let poll=null;
 async function load(){
   const b=B();if(!b)return;clearTimeout(poll);
@@ -455,6 +462,7 @@ async function load(){
   $('#cntn').textContent=nw.length?'('+nw.length+')':'';const pc=posts.filter(p=>p.status==='pending').length;$('#cntc').textContent=pc?'('+pc+')':'';
   const on=id=>$('#'+id).classList.contains('on');
   selUI();
+  if(on('t-new'))loadQueue();
   if(on('t-up')){const a=await j('/api/assets?brand='+b);
     $('#assets').innerHTML=a.length?a.slice(0,30).map(x=>`<div class="card" style="display:flex;gap:12px;align-items:center">
       ${x.kind!=='phrase'&&x.status!=='error'?`<input type="checkbox" class="sel" data-id="${x.id}" ${SEL.has(x.id)?'checked':''} style="width:26px;height:26px;flex:0 0 26px;accent-color:#E9B949" aria-label="Bifează pentru film">`:'<span style="width:26px;flex:0 0 26px"></span>'}

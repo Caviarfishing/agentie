@@ -43,6 +43,10 @@ class _Work:
 
 
 work = _Work()
+CURRENT: dict = {}    # lucrarea în curs (pentru aplicație)
+LABELS = {"asset": "Analizez materialul și fac variantele", "regen": "Refac clipul", "batch": "Film din materialele încărcate împreună",
+          "recap": "Colaj recap", "film": "Clip la cererea ta", "remake": "Clipuri noi din material",
+          "selected": "Film din materialele bifate", "propose": "Propuneri de la agent", "post": "Pregătesc postarea"}
 
 
 def _mark(jid: int, status: str):
@@ -99,6 +103,11 @@ def _worker():
         _mark(jid, "running")
         busy = DATA_DIR / "busy"
         busy.write_text(kind)
+        import time as _t
+        from .video import render as _rd
+        _rd.PROGRESS.update(pct=0.0, stage="")
+        CURRENT.clear()
+        CURRENT.update(id=jid, kind=kind, label=LABELS.get(kind, kind), started=_t.time())
         ok = True
         try:
             if kind == "asset":
@@ -131,6 +140,7 @@ def _worker():
             log.exception("job")
         finally:
             _mark(jid, "done" if ok else "error")
+            CURRENT.clear()
             if work.qsize() == 0:
                 busy.unlink(missing_ok=True)
             work.task_done()

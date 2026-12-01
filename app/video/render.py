@@ -283,6 +283,29 @@ def _sfx(tmp: str, kind: str) -> str:
     return p
 
 
+PROGRESS = {"pct": 0.0, "stage": ""}   # cât la sută din montajul curent e gata (pentru bara din aplicație)
+
+
+def _run_progress(cmd: list, total: float, tmp: str):
+    """Rulează ffmpeg și actualizează PROGRESS din raportul lui de progres."""
+    errf = open(os.path.join(tmp, "ffmpeg.err"), "w+")
+    p = subprocess.Popen(cmd[:-1] + ["-progress", "pipe:1", "-nostats", cmd[-1]], stdout=subprocess.PIPE,
+                         stderr=errf, text=True)
+    PROGRESS.update(pct=0.0, stage="montaj")
+    for line in p.stdout:
+        if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+            try:
+                PROGRESS["pct"] = min(99.0, int(line.split("=")[1]) / 1e6 / max(total, 0.1) * 100)
+            except ValueError:
+                pass
+    p.wait()
+    errf.seek(0)
+    err = errf.read()
+    errf.close()
+    PROGRESS.update(pct=100.0 if p.returncode == 0 else PROGRESS["pct"])
+    return subprocess.CompletedProcess(cmd, p.returncode, "", err)
+
+
 def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
     tmp = tempfile.mkdtemp(prefix="render_", dir=str(TMP))
     orig = list(edit.parts)
@@ -439,7 +462,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
            "-t", f"{total:.3f}", out]
     if os.environ.get("RENDER_DEBUG"):
         open(os.environ["RENDER_DEBUG"], "w").write("\n".join(map(str, cmd)))
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = _run_progress(cmd, total, tmp)
     if r.returncode != 0:
         lines = [l for l in r.stderr.strip().splitlines() if l.strip()]
         import logging

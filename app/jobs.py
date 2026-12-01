@@ -139,6 +139,11 @@ def nightly():
             pipeline.daily_data_clip(key)
         except Exception:
             log.exception("clip zilnic")
+        try:
+            from . import music_library
+            music_library.fill_all()
+        except Exception:
+            log.exception("muzică")
         try:   # în fiecare noapte agentul trece prin galerie și propune clipuri noi
             pipeline.propose_clips(key, 3)
         except Exception:
@@ -150,6 +155,8 @@ def nightly():
 
 def start():
     threading.Thread(target=_worker, daemon=True).start()
+    from . import music_library   # biblioteca de muzică gratuită se completează singură în fundal
+    threading.Thread(target=music_library.fill_all, daemon=True).start()
     sch = BackgroundScheduler(timezone=TIMEZONE)
     sch.add_job(publish_due, "interval", minutes=1, max_instances=1, coalesce=True)
     sch.add_job(refresh_metrics, "interval", hours=6, max_instances=1, coalesce=True)

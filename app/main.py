@@ -535,6 +535,32 @@ def _auto_post_bg(cid: int):
     threading.Thread(target=auto_post, args=(cid,), daemon=True).start()
 
 
+@app.get("/api/clips/{cid}/music", dependencies=[Depends(auth)])
+def clip_music(cid: int):
+    import json as _json
+    from . import music_library as ml
+    with session() as s:
+        c = s.get(Clip, cid)
+    if not c:
+        raise HTTPException(404)
+    e = _json.loads(c.meta or "{}").get("edit") or {}
+    cur = e.get("music", "")
+    info = next(({"title": t["title"], "creator": t["creator"], "license": t["license"]}
+                 for m in ml.MOODS for t in ml.tracks(m) if t["file"] == cur), None)
+    return {"editable": bool(e), "mood": e.get("mood", ""), "track": info,
+            "library": {m: len(ml.tracks(m)) for m in ml.MOODS}}
+
+
+@app.post("/api/clips/{cid}/music", dependencies=[Depends(auth)])
+def set_clip_music(cid: int, mood: str = Form(...)):
+    import threading
+    from .pipeline import remusic_clip
+    if mood not in ("linistit", "suspans", "epic", "vesel", "fara"):
+        raise HTTPException(400)
+    threading.Thread(target=remusic_clip, args=(cid, mood, True), daemon=True).start()
+    return {"ok": True}
+
+
 @app.get("/api/clips/{cid}/texts", dependencies=[Depends(auth)])
 def clip_texts(cid: int):
     import json as _json
@@ -637,8 +663,8 @@ def ask_agent(brand: str = Form(...), text: str = Form(...), count: int = Form(0
 @app.get("/api/prefs", dependencies=[Depends(auth)])
 def get_prefs():
     from .config import MUSIC
-    music = {m: len(list((MUSIC / m).glob("*.*"))) if (MUSIC / m).exists() else 0
-             for m in ("linistit", "suspans", "epic", "vesel")}
+    from . import music_library as ml
+    music = {m: len(ml.tracks(m)) for m in ml.MOODS}
     return {"stilul_meu": get_setting("stilul_meu"), "durata": get_setting("durata") or "15-30", "music": music}
 
 
@@ -779,7 +805,9 @@ def clip_text(cid: int, previous: str = Form("")):
         prev = [p.caption for p in s.exec(select(Post).where(Post.brand == c.brand).order_by(Post.id.desc()).limit(6)).all()]
     r = brain.post_text(get_brand(c.brand), c.hook, c.fmt, desc, tr, get_setting("mentions").split(),
                         get_setting("hashtags").split(), "\n---\n".join([previous] + prev)[:1500])
-    return {"text": r["text"], "hashtags": " ".join(r["hashtags"]), "mentions": " ".join(r["mentions"]),
+    from .pipeline import music_credit
+    cr = music_credit(c)
+    return {"text": r["text"] + (f"\n\n{cr}" if cr else ""), "hashtags": " ".join(r["hashtags"]), "mentions": " ".join(r["mentions"]),
             "when": _suggest_time(c.brand)}
 
 

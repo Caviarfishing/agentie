@@ -62,6 +62,7 @@ class Edit:
     letterbox: bool = False  # benzi negre de film (Cinematic)
     text_style: str = "box"  # box | cinema | comedy | doc
     sfx: list = field(default_factory=list)  # [(t, "whoosh"|"boing"|"impact")]
+    text_sfx: bool = True    # „swish” când apare textul
     title: str = ""          # titlu mare (colaj recap)
     title_at: float = 0.0
     whoosh: bool = True
@@ -197,7 +198,10 @@ def _ass(edit: Edit, tl, total: float, path: str):
         lines.append(f"Dialogue: 4,{_ts(a)},{_ts(b)},Title,,0,0,0,,{slam}{_wrap(_esc(edit.title).upper(), 12)}")
     for (a, b), p in zip(tl, edit.parts):
         if p.text:
-            lines.append(f"Dialogue: 1,{_ts(a + 0.15)},{_ts(b - 0.1)},Big,,0,0,0,,{{\\fad(0,150)}}{pop}{_wrap(_esc(p.text), 18)}")
+            # textul intră glisând din lateral, cu un mic „swish” sonor
+            side = -300 if int(a * 10) % 2 == 0 else W + 300
+            slide = f"{{\\move({side},{H // 2},{W // 2},{H // 2},0,220)\\fad(0,150)}}"
+            lines.append(f"Dialogue: 1,{_ts(a + 0.15)},{_ts(b - 0.1)},Big,,0,0,0,,{slide}{_wrap(_esc(p.text), 18)}")
     for t0, t1, txt in edit.subtitles:
         if t0 < hook_end - 0.1 or t1 > total - cta_len:
             continue
@@ -245,7 +249,7 @@ MOODS = {
 def _mood_bed(tmp: str, mood: str, total: float) -> str:
     from ..config import MUSIC
     own = list((MUSIC / mood).glob("*.mp3")) + list((MUSIC / mood).glob("*.m4a")) if (MUSIC / mood).exists() else []
-    if own:   # muzica ta pe categoria asta
+    if own:   # piesele din biblioteca pe atmosfera asta (ale tale sau luate automat, gratuite)
         import random as _r
         return str(_r.choice(own))
     if os.environ.get("SYNTH_MUSIC") != "1":
@@ -264,6 +268,8 @@ SFX = {
                "highpass=f=400,lowpass=f=7000,afade=t=in:d=0.28:curve=exp,afade=t=out:st=0.28:d=0.22,volume=0.55"),
     "boing": ("sine=f=180:d=0.55", "vibrato=f=9:d=0.9,afade=t=out:st=0.15:d=0.4,volume=0.8"),
     "impact": ("sine=f=48:d=0.7", "afade=t=out:st=0.03:d=0.65,volume=3.0,alimiter"),
+    "swish": ("anoisesrc=d=0.32:c=pink:a=0.6",
+              "highpass=f=1200,lowpass=f=9000,afade=t=in:d=0.12:curve=exp,afade=t=out:st=0.12:d=0.2,volume=0.35"),
     "riser": ("aevalsrc='0.4*sin(2*PI*(200+900*t*t)*t)*t+0.15*random(0)*t':s=48000:d=1.4",
               "highpass=f=150,afade=t=in:d=1.2:curve=exp,volume=0.7"),
 }
@@ -402,7 +408,13 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
     # ---- sunet: original + whoosh pe tranziții + muzică ----
     mix = [a]
     events = [(t, "whoosh") for t in whoosh_at] + list(edit.sfx)
-    for kind in ("whoosh", "boing", "impact", "riser"):
+    if edit.text_sfx:   # sunet scurt când apare textul (hook-ul și textele de pe bucăți)
+        if edit.hook:
+            events.append((0.05, "swish"))
+        for (a0, b0), p in zip(tl, parts):
+            if p.text:
+                events.append((a0 + 0.12, "swish"))
+    for kind in ("whoosh", "boing", "impact", "riser", "swish"):
         ts = [t for t, k in events if k == kind]
         if not ts:
             continue
@@ -416,7 +428,7 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
         edit.music = _mood_bed(tmp, edit.mood, total)   # doar muzica ta, pe categoria potrivită
     if edit.music and os.path.exists(edit.music):
         mi = add("-stream_loop", "-1", "-i", edit.music)
-        mv = 0.16 if not edit.mood else 0.32
+        mv = 0.16 if not edit.mood else 0.26
         chains.append(f"[{mi}:a]volume={mv},atrim=0:{total:.3f},aresample=48000,aformat=channel_layouts=stereo[mus]")
         mix.append("[mus]")
     chains.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,"

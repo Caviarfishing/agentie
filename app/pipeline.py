@@ -445,7 +445,7 @@ def auto_post(clip_id: int, when: str = "") -> None:
             pass
     r = brain.post_text(get_brand(c.brand), c.hook, c.fmt, desc, tr, get_setting("mentions").split(),
                         get_setting("hashtags").split(), "\n---\n".join(prev)[:1500])
-    caption = "\n\n".join(x for x in (r["text"].strip(), " ".join(r["mentions"]), " ".join(r["hashtags"])) if x)
+    caption = "\n\n".join(x for x in (r["text"].strip(), music_credit(c), " ".join(r["mentions"]), " ".join(r["hashtags"])) if x)
     at = suggest_time(c.brand, as_utc=True) if not when else datetime.fromisoformat(when)
     with session() as s:
         s.add(Post(brand=c.brand, clip_id=c.id, platform="tiktok", caption=caption[:2200], scheduled_at=at, status="approved"))
@@ -556,3 +556,45 @@ def retext_clip(clip_id: int, hook: str, texts: list[str]) -> None:
                 os.remove(f)
     except Exception:
         log.error(traceback.format_exc())
+
+
+def remusic_clip(clip_id: int, mood: str, other: bool = True) -> None:
+    """Același montaj, cu altă muzică de fundal (sau fără)."""
+    import os
+    import random as _r
+    from . import music_library as ml
+    from .config import OUT
+    from .video.render import edit_from_dict, render
+    with session() as s:
+        c = s.get(Clip, clip_id)
+    if not c:
+        return
+    try:
+        meta = json.loads(c.meta or "{}")
+        e = edit_from_dict(meta["edit"])
+        if mood == "fara":
+            e.music, e.mood = "", "fara"
+        else:
+            if not ml.tracks(mood):
+                ml.fill(mood)
+            e.mood = mood
+            e.music = ml.pick(mood, exclude=e.music if other else "")
+        out = str(OUT / f"{c.brand}_mus_{clip_id}_{_r.randint(1000, 9999)}.mp4")
+        r = render(e, out)
+        old = (c.path, c.thumb)
+        meta["edit"] = r["edit"]
+        _set_clip(clip_id, path=r["path"], thumb=r["thumb"], duration=r["duration"], meta=json.dumps(meta, ensure_ascii=False))
+        for f in old:
+            if f and os.path.exists(f) and f not in (r["path"], r["thumb"]):
+                os.remove(f)
+    except Exception:
+        log.error(traceback.format_exc())
+
+
+def music_credit(clip: Clip) -> str:
+    from . import music_library as ml
+    try:
+        m = json.loads(clip.meta or "{}").get("edit", {}).get("music", "")
+        return ml.credit(m) if m else ""
+    except Exception:
+        return ""

@@ -1,5 +1,24 @@
 #cloud-config
 # Se lipeste la Hetzner, la "Cloud config". Parola aplicatiei se alege la prima deschidere.
+# Actualizarea automata merge cu un timer systemd (Ubuntu nou nu mai are cron instalat).
+write_files:
+  - path: /etc/systemd/system/agentie-update.service
+    content: |
+      [Unit]
+      Description=Actualizare Agent Caviar din GitHub
+      After=network-online.target docker.service
+      [Service]
+      Type=oneshot
+      ExecStart=/opt/agentie/auto_update.sh
+  - path: /etc/systemd/system/agentie-update.timer
+    content: |
+      [Unit]
+      Description=Verifica actualizari Agent Caviar la 10 minute
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=10min
+      [Install]
+      WantedBy=timers.target
 runcmd:
   - |
     curl -fsSL https://get.docker.com | sh
@@ -8,6 +27,8 @@ runcmd:
     cd /opt/agentie
     cp .env.example .env
     sed -i "s|^DOMAIN=.*|DOMAIN=$IP.nip.io|; s|^PUBLIC_URL=.*|PUBLIC_URL=https://$IP.nip.io|" .env
+    mkdir -p data
     docker compose up -d --build > /var/log/agentie-install.log 2>&1
     chmod +x auto_update.sh
-    echo "7 * * * * root /opt/agentie/auto_update.sh" > /etc/cron.d/agentie
+    systemctl daemon-reload
+    systemctl enable --now agentie-update.timer

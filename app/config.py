@@ -19,7 +19,8 @@ for p in (DATA, MEDIA, OUT, MUSIC, TMP):
 
 DB_URL = os.getenv("DB_URL", f"sqlite:///{DATA / 'agentie.db'}")
 PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:8000")  # adresa publică a serverului
-APP_PASSWORD = os.getenv("APP_PASSWORD", "schimba-ma")
+APP_PASSWORD = os.getenv("APP_PASSWORD", "")  # gol = parola se alege la prima deschidere a aplicației
+PASSFILE = DATA / "parola.sha256"
 TIMEZONE = os.getenv("TZ_NAME", "Europe/Bucharest")
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")

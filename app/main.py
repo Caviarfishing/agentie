@@ -1,5 +1,7 @@
 """Serverul aplicației: pagina de telefon + API."""
+import hashlib
 import os
+import time
 import secrets
 import shutil
 import uuid
@@ -8,14 +10,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Depends, FastAPI, Request, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlmodel import select
 
 from . import jobs
 from .ai import brain
-from .config import APP_PASSWORD, MEDIA, OUT, TIMEZONE, brand as get_brand, brands
+from .config import APP_PASSWORD, DATA, MEDIA, PASSFILE, OUT, TIMEZONE, brand as get_brand, brands
 from .db import Asset, Clip, Post, init_db, session
 from .strategy.growth import learn, plan_day
 
@@ -25,9 +27,54 @@ TZ = ZoneInfo(TIMEZONE)
 UTC = ZoneInfo("UTC")
 
 
+def _h(p: str) -> str:
+    return hashlib.sha256(p.encode()).hexdigest()
+
+
+def _stored() -> str:
+    if APP_PASSWORD:
+        return _h(APP_PASSWORD)
+    return PASSFILE.read_text().strip() if PASSFILE.exists() else ""
+
+
 def auth(c: HTTPBasicCredentials = Depends(security)):
-    if not secrets.compare_digest(c.password, APP_PASSWORD):
+    st = _stored()
+    if not st or not secrets.compare_digest(_h(c.password), st):
         raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+
+
+def security_sync(request: Request) -> HTTPBasicCredentials:
+    import base64
+    h = request.headers.get("authorization", "")
+    if not h.lower().startswith("basic "):
+        raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+    u, _, p = base64.b64decode(h[6:]).decode("utf-8", "replace").partition(":")
+    return HTTPBasicCredentials(username=u, password=p)
+
+
+SETUP = """<!doctype html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alege parola</title><style>body{margin:0;background:#0B1A2E;color:#F3F5F8;font:16px system-ui;display:flex;min-height:100vh;align-items:center;justify-content:center}
+form{width:min(92vw,380px);display:flex;flex-direction:column;gap:12px}input,button{font:inherit;padding:14px;border-radius:12px;border:1px solid #22395A;background:#13263F;color:#F3F5F8}
+button{background:#E9B949;color:#1B1300;font-weight:700;border:0}</style></head><body><form method="post" action="/setup">
+<h1 style="font-size:22px;margin:0">Agenția TikTok</h1><p style="margin:0;color:#A9B6C8">Alege parola cu care vei intra în aplicație (minim 8 caractere).</p>
+<label for="p">Parola</label><input id="p" name="parola" type="password" minlength="8" required autocomplete="new-password">
+<button>Salvează parola</button></form></body></html>"""
+
+
+@app.get("/setup", response_class=HTMLResponse)
+def setup_page():
+    if _stored():
+        return RedirectResponse("/")
+    return SETUP
+
+
+@app.post("/setup")
+def setup_save(parola: str = Form(...)):
+    # parola se poate alege o singură dată, în primele 24 de ore după instalare
+    if _stored() or len(parola) < 8 or time.time() - DATA.stat().st_ctime > 86400:
+        raise HTTPException(403, "Parola e deja setată.")
+    PASSFILE.write_text(_h(parola))
+    return RedirectResponse("/", status_code=303)
 
 
 @app.on_event("startup")
@@ -36,8 +83,11 @@ def _start():
     jobs.start()
 
 
-@app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
-def index():
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    if not _stored():
+        return RedirectResponse("/setup")
+    auth(security_sync(request))
     return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
 

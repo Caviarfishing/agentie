@@ -292,6 +292,8 @@ $('#fsNo').onclick=()=>history.back();
 $('#fsGo').onclick=async()=>{const p=prefs($('#fs-pref'));const body={brand:B(),ids:[...SEL],count:+$('#fscnt').dataset.v,durata:$('#fsdur').dataset.v,style:p.style,look:p.look,text:$('#fstext').value};
   history.back();await j('/api/films',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   toast(body.count+(body.count===1?' film se face':' variante se fac')+'. Apar în „Noi” (câteva minute fiecare).');$('#fstext').value='';$('#selclr').onclick()};
+async function delAsset(b,id){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Sigur?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='🗑'}},4000);return}
+  await fetch('/api/assets/'+id,{method:'DELETE'});SEL.delete(id);selUI();toast('Material șters. Clipurile făcute din el rămân.');load()}
 let MCID=0;
 async function openMusic(id){MCID=id;const m=await j(`/api/clips/${id}/music`);
   $('#msbody').innerHTML=!m.editable?'Clipul e făcut înainte de funcția asta: apasă o dată „Refă” și apoi poți schimba muzica.':
@@ -452,7 +454,7 @@ async function load(){
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
         <span class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.kind==='photo'?'Poză':x.kind==='phrase'?'Idee: '+esc(x.text):'Clip video'} · ${new Date(x.created+'Z').toLocaleDateString('ro-RO',{day:'numeric',month:'short'})}</span>
         <span class="chip ${x.status}" style="align-self:flex-start">${ST[x.status]||x.status}</span>
-        ${x.status==='done'?`<button class="btn sec sm" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}
+        <div class="row" style="gap:6px">${x.status==='done'?`<button class="btn sec sm" onclick="openRemake(${x.id})">Fă clipuri noi</button>`:''}<button class="btn bad sm" style="flex:0 0 auto" onclick="delAsset(this,${x.id})">🗑</button></div>
         ${x.error?`<div class="mut" style="color:var(--bad)">${esc(x.error).slice(0,200)}</div>`:''}</div></div>`).join(''):'<p class="mut">Nimic încă.</p>';
     if(a.some(x=>x.status==='new'||x.status==='processing'))poll=setTimeout(load,8000)}
   if(on('t-new')){$('#newc').innerHTML=nw.map(c=>clipCard(c,'new')).join('')||'<p class="mut">Niciun clip nou. Încarcă materiale în prima filă.</p>';wire($('#newc'));

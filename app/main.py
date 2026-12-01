@@ -421,6 +421,21 @@ async def films_from_selected(request: Request):
     return {"ok": True}
 
 
+@app.delete("/api/assets/{aid}", dependencies=[Depends(auth)])
+def delete_asset(aid: int):
+    """Șterge materialul încărcat (fișierul original). Clipurile deja făcute din el rămân."""
+    with session() as s:
+        a = s.get(Asset, aid)
+        if not a:
+            return {"ok": True}
+        for f in (a.path, str(DATA / "thumbs" / f"{aid}.jpg")):
+            if f and os.path.exists(f):
+                os.remove(f)
+        s.delete(a)
+        s.commit()
+    return {"ok": True}
+
+
 @app.post("/api/assets/{aid}/remake", dependencies=[Depends(auth)])
 def remake(aid: int, count: int = Form(3), style: str = Form("auto"), frame: str = Form("auto"), look: str = Form("auto")):
     """Reface clipuri din materialul încărcat (chiar dacă cele vechi au fost șterse)."""

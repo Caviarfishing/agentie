@@ -856,7 +856,8 @@ def posts(brand: str, status: str = "", days: int = 7):
         if status:
             q = q.where(Post.status == status)
         rows = s.exec(q.order_by(Post.scheduled_at)).all()
-    return [{"id": p.id, "platform": p.platform, "status": p.status, "error": p.error, "caption": p.caption,
+    return [{"id": p.id, "platform": p.platform, "status": "inbox" if (p.status == "published" and (p.remote_id or "").startswith("inbox:")) else p.status,
+             "error": p.error, "caption": p.caption,
              "when": p.scheduled_at.replace(tzinfo=UTC).astimezone(TZ).strftime("%Y-%m-%dT%H:%M"),
              "views": p.views, "likes": p.likes, "comments": p.comments, "shares": p.shares, "clip": _clip_json(c)}
             for p, c in rows]

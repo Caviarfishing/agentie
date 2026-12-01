@@ -191,7 +191,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </nav>
 <script>
 const $=s=>document.querySelector(s), B=()=>$('#brand').value;
-const ST={pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
+const ST={inbox:'trimis în TikTok-ul tău',pending:'propus de agent',approved:'programat',rejected:'respins',published:'publicat',failed:'nepublicat',new:'în coadă',processing:'se montează',done:'gata',error:'eroare'};
 const STY=[['auto','Automat'],['cinematic','Cinematic'],['comedy','Comedy'],['actiune','Acțiune'],['documentar','Documentar'],['emotional','Emoțional'],['viral','Viral rapid']];
 const FRM=[['auto','Automat'],['normal','Normal'],['macro','Macro (detaliu)'],['larg','Larg'],['reactie','Prim-plan'],['split','Ecran împărțit']];
 const LK=[['auto','Automat'],['natural','Natural'],['cald','Cald (apus)'],['rece','Rece'],['vintage','Vintage'],['albnegru','Alb-negru'],['hdr','HDR intens']];
@@ -424,7 +424,8 @@ function postCard(p){const open=p.status!=='published';return `<div class="card 
   <textarea id="c${p.id}" aria-label="Text postare" style="min-height:70px">${esc(p.caption)}</textarea>
   <button class="btn sm" onclick="act(${p.id},'approve')">💾 Salvează ora și textul</button>
   <div class="row"><button class="btn sec sm" onclick="pubNow(${p.id})">🚀 Publică acum</button><button class="btn bad sm" onclick="delPost(this,${p.id})">✕ Anulează</button></div>`:''}
-  ${p.error?`<div class="mut" style="color:var(--bad)">${esc(p.error)}</div>`:''}
+  ${p.status==='inbox'?`<div class="mut">Deschide TikTok: ai o notificare cu clipul. Copiază textul de mai jos, pune sunetul dorit și apasă Postează.</div><textarea readonly style="min-height:60px" onclick="this.select();navigator.clipboard&&navigator.clipboard.writeText(this.value);toast('Text copiat')">${esc(p.caption)}</textarea>`:''}
+  ${p.error?`<div class="mut" style="color:var(--bad)">${p.error.includes('unaudited')?'TikTok nu permite încă postarea directă (aplicația nu e aprobată). Apasă „Publică acum”: clipul ajunge în TikTok-ul tău ca notificare.':esc(p.error)}</div>`:''}
   ${open?`<a class="btn sec sm" href="${p.clip.url}" download>Descarcă clipul</a>`:''}
   </div></div>`}
 function nowLocal(){const d=new Date(Date.now()+60000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}

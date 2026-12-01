@@ -76,7 +76,15 @@ def tiktok_publish(brand: str, path: str, caption: str) -> str:
                           "disable_duet": False, "disable_stitch": False},
             "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": count}}
     init = httpx.post(f"{TT}/post/publish/video/init/", headers=h, json=body, timeout=30).json()
-    if init.get("error", {}).get("code") not in (None, "ok"):
+    code = init.get("error", {}).get("code")
+    inbox = False
+    if code == "unaudited_client_can_only_post_to_private_accounts":
+        # aplicația încă neaprobată de TikTok: trimitem clipul în TikTok-ul tău (notificare „Inbox”),
+        # tu îl deschizi, îi poți pune și sunet din TikTok, și apeși Postează
+        init = httpx.post(f"{TT}/post/publish/inbox/video/init/", headers=h,
+                          json={"source_info": body["source_info"]}, timeout=30).json()
+        code, inbox = init.get("error", {}).get("code"), True
+    if code not in (None, "ok"):
         raise RuntimeError(f"TikTok: {init['error']}")
     up, pid = init["data"]["upload_url"], init["data"]["publish_id"]
     with open(path, "rb") as f:
@@ -88,6 +96,8 @@ def tiktok_publish(brand: str, path: str, caption: str) -> str:
                       timeout=300).raise_for_status()
     for _ in range(60):
         st = httpx.post(f"{TT}/post/publish/status/fetch/", headers=h, json={"publish_id": pid}, timeout=30).json()["data"]
+        if inbox and st.get("status") in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+            return "inbox:" + pid
         if st.get("status") == "PUBLISH_COMPLETE":
             ids = st.get("publicaly_available_post_id") or []
             return str(ids[0]) if ids else pid

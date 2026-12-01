@@ -17,6 +17,18 @@ QUERIES = {
     "vesel": ["happy upbeat", "funny ukulele", "cheerful acoustic", "fun pop"],
 }
 MOODS = tuple(QUERIES)
+# rezervă: piese Kevin MacLeod (incompetech.com), licență CC BY 4.0 — se pot folosi comercial cu atribuire
+INCOMPETECH = {
+    "linistit": ["Gymnopedie No 1", "Meditation Impromptu 01", "Wallpaper", "Dreamer", "Peaceful Desolation",
+                 "Healing", "Clean Soul", "Bathed in the Light"],
+    "suspans": ["Investigations", "Hitman", "Unseen Horrors", "Darkest Child", "Ossuary 6 - Air", "Dark Fog",
+                "Gathering Darkness", "Night of Chaos"],
+    "epic": ["Five Armies", "Heroic Age", "Volatile Reaction", "Crusade", "Rite of Passage", "Prelude and Action",
+             "Undaunted", "Hero Down"],
+    "vesel": ["Sneaky Snitch", "Monkeys Spinning Monkeys", "Fluffing a Duck", "Local Forecast - Elevator",
+              "Carefree", "Cipher", "Pixel Peeker Polka - faster", "Hustle"],
+}
+INC_URL = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/{}.mp3"
 
 
 def _meta_path(mood: str):
@@ -88,6 +100,33 @@ def fill(mood: str, want: int = 6) -> int:
                 break
         if len(have) + added >= want:
             break
+    if len(have) + added < want:   # Openverse indisponibil: luăm din incompetech
+        import urllib.parse
+        for title in random.sample(INCOMPETECH[mood], len(INCOMPETECH[mood])):
+            name = "km_" + "".join(ch for ch in title if ch.isalnum())[:30] + ".mp3"
+            if (d / name).exists():
+                continue
+            try:
+                with httpx.stream("GET", INC_URL.format(urllib.parse.quote(title)), headers=h, timeout=120,
+                                  follow_redirects=True) as resp:
+                    resp.raise_for_status()
+                    if "audio" not in resp.headers.get("content-type", "audio"):
+                        continue
+                    with (d / name).open("wb") as f:
+                        for ch in resp.iter_bytes(1 << 16):
+                            f.write(ch)
+            except Exception as e:
+                log.warning("incompetech %s: %s", title, e)
+                (d / name).unlink(missing_ok=True)
+                continue
+            if (d / name).stat().st_size < 50000:
+                (d / name).unlink(missing_ok=True)
+                continue
+            meta[name] = {"title": title, "creator": "Kevin MacLeod (incompetech.com)", "license": "by",
+                          "url": "https://incompetech.com"}
+            added += 1
+            if len(have) + added >= want:
+                break
     _meta_path(mood).write_text(json.dumps(meta, ensure_ascii=False, indent=1))
     return added
 

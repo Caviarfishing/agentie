@@ -58,6 +58,31 @@ def _mark(jid: int, status: str):
             s.commit()
 
 
+def clear_all() -> int:
+    """Golește coada: nimic din ce era programat nu se mai face (clipurile gata rămân)."""
+    n = 0
+    while True:
+        try:
+            work.q.get_nowait()
+            work.q.task_done()
+            n += 1
+        except queue.Empty:
+            break
+    with session() as s:
+        for j in s.exec(select(Job).where(Job.status.in_(["queued", "running"]))).all():
+            j.status = "anulat"
+            s.add(j)
+        for a in s.exec(select(Asset).where(Asset.status.in_(["new", "processing"]))).all():
+            a.status, a.error = "error", "Oprit. Apasă „Reia” sau „Fă clipuri noi”."
+            s.add(a)
+        for c in s.exec(select(Clip).where(Clip.status == "regenerare")).all():
+            c.status = "nou"
+            s.add(c)
+        s.commit()
+    (DATA_DIR / "busy").unlink(missing_ok=True)
+    return n
+
+
 def resume():
     """La pornire: reia tot ce era în lucru sau în coadă (și materialele rămase neterminate)."""
     import json as _json
@@ -239,6 +264,11 @@ def nightly():
 
 def start():
     try:
+        # o singură dată: golim coada veche (cererea lui Constantin de a lua testul de la zero)
+        mark = DATA_DIR / "reset_1"
+        if not mark.exists():
+            clear_all()
+            mark.write_text("ok")
         resume()
     except Exception:
         log.exception("reluare coadă")

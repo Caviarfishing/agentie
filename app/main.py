@@ -423,6 +423,18 @@ def gphotos_check(brand: str = Form(...), sid: str = Form(...)):
     return {"done": True}
 
 
+@app.post("/api/queue/clear", dependencies=[Depends(auth)])
+def queue_clear():
+    """Oprește tot ce e în coadă (clipul care se montează chiar acum se termină sau se oprește la repornire)."""
+    return {"cleared": jobs.clear_all()}
+
+
+@app.get("/admin/{tok}/clear_queue")
+def admin_clear_queue(tok: str):
+    _admin(tok)
+    return {"cleared": jobs.clear_all()}
+
+
 @app.get("/api/queue", dependencies=[Depends(auth)])
 def queue_status():
     """Ce face agentul acum și ce urmează (cu procentul montajului curent)."""

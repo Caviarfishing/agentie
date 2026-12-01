@@ -451,11 +451,14 @@ async function shareTT(url,pid){const cap=$('#c'+pid)?$('#c'+pid).value:'';
   location.href=url}
 function nowLocal(){const d=new Date(Date.now()+60000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
 async function pubNow(id){$('#w'+id).value=nowLocal();await act(id,'approve');toast('Pleacă în cel mult un minut (după ce e conectat TikTok).')}
+async function clearQ(b){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Apasă din nou: se oprește tot';return}
+  const r=await j('/api/queue/clear',{method:'POST'});toast('Coada e goală ('+r.cleared+' lucrări oprite).');load()}
 let qpoll=null;
 async function loadQueue(){clearTimeout(qpoll);let q=[];try{q=await j('/api/queue')}catch(e){}
   $('#queue').innerHTML=q.length?`<div class="card" style="margin-top:0"><b>Agentul lucrează acum</b>`+q.map((x,i)=>`<div style="margin-top:10px">
     <div class="mut">${x.running?'⚙️':'⏳ '+(i)+'.'} ${esc(x.label)}${x.running?` · ${x.pct}% · ${x.mins} min`:' · în coadă'}</div>
-    ${x.running?`<div class="bar" style="margin-top:6px"><i style="width:${Math.max(3,x.pct)}%"></i></div>`:''}</div>`).join('')+`</div>`:'';
+    ${x.running?`<div class="bar" style="margin-top:6px"><i style="width:${Math.max(3,x.pct)}%"></i></div>`:''}</div>`).join('')+
+    `<button class="btn bad sm" style="width:100%;margin-top:10px" onclick="clearQ(this)">⏹ Oprește tot din coadă</button></div>`:'';
   document.querySelectorAll('.prog').forEach(e=>e.remove());
   const cur=q.find(x=>x.running);
   if(cur){const el=cur.clip?document.querySelector(`.clip[data-cid="${cur.clip}"] .th`):cur.asset?document.querySelector(`[data-aid="${cur.asset}"] .ath`):null;

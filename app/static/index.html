@@ -50,7 +50,7 @@ nav button.on{color:var(--acc)}nav svg{width:22px;height:22px}
 .bar{height:6px;background:#22395A;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}.sheet[hidden]{display:none}
 .sheet .box{width:100%;background:#13263F;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
-dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dialog video{max-height:86vh;max-width:96vw;display:block}
+dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dialog video{max-height:80vh;max-width:96vw;display:block}
 .prev{width:100%;max-width:260px;aspect-ratio:9/16;border-radius:14px;background:#000;display:block;margin:0 auto}
 .spin{width:22px;height:22px;border:3px solid #ffffff33;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 </style>
@@ -125,7 +125,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <a class="btn" id="sDown" download>Descarcă clipul</a><button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Anulează</button></div></div>
 <div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
 <div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
-<dialog id="dlg"><video id="dv" controls playsinline></video></dialog>
+<dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
   <button data-t="t-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Noi <span id="cntn"></span></button>
@@ -174,6 +174,8 @@ window.addEventListener('popstate',e=>{
   show(st.t)});
 function play(u){$('#dv').src=u;history.pushState({t:(history.state||{}).t||'t-up',vid:1},'');$('#dlg').showModal();$('#dv').play()}
 $('#dlg').onclick=e=>{if(e.target.id==='dlg')history.back()};
+$('#dlgX').onclick=()=>history.back();
+$('#dv').addEventListener('click',e=>{const v=$('#dv');const r=v.getBoundingClientRect();if(e.clientY>r.bottom-70)return;e.preventDefault();v.paused?v.play():v.pause()});
 $('#dlg').addEventListener('cancel',e=>{e.preventDefault();history.back()});
 
 // ---------- ține apăsat → meniu ----------

@@ -350,7 +350,8 @@ def auto_post(clip_id: int, when: str = "") -> None:
         s.commit()
 
 
-def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look: str = "auto"):
+def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look: str = "auto",
+                    hook_text: str = "", keep_status: bool = False):
     """Regenerează: altă variantă din același material (alt hook, alte tăieturi, tranziții, zoom-uri). Cea veche dispare."""
     with session() as s:
         c = s.get(Clip, clip_id)
@@ -366,6 +367,8 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
             d = json.loads(a.analysis)
             ideas = brain.video_ideas(b, a.path, d["an"], d.get("transcript", ""), avoid=avoid)
             hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
+            if hook_text:
+                hook = {"text": hook_text, "style": "propriu"}
             fmt = c.fmt if (c.fmt != "regizor" or ideas.get("plan")) else "teaser"
             r = video_variant(fmt, b, a.id, a.path, d["an"], hook, seed=seed, plan=ideas.get("plan"), **kw)
         elif c.fmt == "poveste-multi" and a:
@@ -382,6 +385,8 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
                 photos = [p.path for p in s.exec(select(Asset).where(Asset.batch == a.batch, Asset.kind == "photo")).all()]
             ideas = brain.photo_ideas(b, photos, avoid=avoid)
             hook = next((h for h in ideas["hooks"] if h["text"] != c.hook), ideas["hooks"][0])
+            if hook_text:
+                hook = {"text": hook_text, "style": "propriu"}
             r = photo_variant(b, f"{c.brand}_{a.batch}_poze_{seed}", photos, hook, ideas.get("lines"), seed=seed, **kw)
         elif c.fmt == "fraza" and a:
             ideas = brain.phrase_script(b, a.text, avoid=avoid)
@@ -400,6 +405,13 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
             _set_clip(clip_id, status="nou")
             return
         _save_clips(c.brand, c.asset_id, [r], ideas)
+        if keep_status and c.status in ("aprobat",):
+            with session() as s:
+                last = s.exec(select(Clip).where(Clip.brand == c.brand).order_by(Clip.id.desc())).first()
+                if last:
+                    last.status = "aprobat"
+                    s.add(last)
+                    s.commit()
         remove_clip(clip_id)
     except Exception:
         log.error(traceback.format_exc())

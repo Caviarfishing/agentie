@@ -414,10 +414,19 @@ def clip_texts(cid: int):
 @app.post("/api/clips/{cid}/texts", dependencies=[Depends(auth)])
 async def save_clip_texts(cid: int, request: Request):
     body = await request.json()
+    import json as _json
     with session() as s:
         c = s.get(Clip, cid)
         if not c:
             raise HTTPException(404)
+        editable = bool(_json.loads(c.meta or "{}").get("edit"))
+        if not editable:   # clip vechi, fără rețetă: îl refacem din material cu hook-ul tău
+            prev = c.status
+            c.status = "regenerare"
+            s.add(c)
+            s.commit()
+            jobs.work.put(("regen", cid, "auto", "auto", "auto", str(body.get("hook", ""))[:80], prev == "aprobat"))
+            return {"ok": True, "remade": True}
     import threading
     from .pipeline import retext_clip
     threading.Thread(target=retext_clip, args=(cid, str(body.get("hook", ""))[:80],

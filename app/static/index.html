@@ -256,11 +256,12 @@ let TCID=0;
 async function openTexts(id){TCID=id;const t=await j(`/api/clips/${id}/texts`);
   $('#tsbody').innerHTML=t.editable?`<label>Hook (primele secunde)</label><textarea id="tshook" style="min-height:60px">${esc(t.hook)}</textarea>`+
     t.parts.map((p,i)=>`<label>Bucata ${i+1} · ${p.dur} s</label><input data-ti="${i}" value="${esc(p.text)}" placeholder="fără text">`).join(''):
-    '<p class="mut">Clipul acesta e făcut înainte de funcția asta. Apasă „Refă” o dată și apoi poți schimba textele.</p>';
-  $('#tsGo').hidden=!t.editable;$('#tsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
+    `<p class="mut">Clipul e făcut înainte de funcția asta: îl refac din material cu hook-ul tău (durează câteva minute), apoi poți schimba și textele de pe bucăți.</p><label>Hook (primele secunde)</label><textarea id="tshook" style="min-height:60px">${esc(t.hook)}</textarea>`;
+  $('#tsGo').hidden=false;$('#tsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
 $('#tsNo').onclick=()=>history.back();
 $('#tsGo').onclick=async()=>{const texts=[...$('#tsbody').querySelectorAll('[data-ti]')].map(i=>i.value);const hook=$('#tshook').value;history.back();
-  await j(`/api/clips/${TCID}/texts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hook,texts})});toast('Se refac textele. Durează un minut.');load()};
+  const r=await j(`/api/clips/${TCID}/texts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hook,texts})});
+  toast(r.remade?'Se reface clipul cu hook-ul tău. Câteva minute.':'Se refac textele. Durează un minut.');load()};
 let RMODE='clip';
 function openRemake(aid){RMODE='asset';RCID=aid;$('#rs-cnt-w').hidden=false;chips($('#rs-cnt'),[['1','1'],['3','3'],['5','5'],['10','10']],'3');
   prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')}

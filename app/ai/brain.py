@@ -139,6 +139,13 @@ plus scorul de acțiune pe secunde și ce se aude. Uită-te atent la ce se înt�
    spectaculoase și scurte), frame (normal | macro = detaliu strâns | reactie = prim-plan pe om | larg = tot cadrul),
    text scurt pe ecran (max 6 cuvinte, opțional, doar unde ajută povestea).
    Bucăți între 0.8 și 6 secunde. Nu repeta aceeași secundă de două ori, în afară de flash-ul de la început.
+   LOGICA POVEȘTII E OBLIGATORIE: evenimentele merg în ordinea în care s-au întâmplat
+   (pregătire/nădire → lansare → așteptare → trasă → luptă → mincior → captura → cântar/poze → eliberare).
+   Nu pui captura înainte de luptă și nu bagi nădirea într-un clip despre luptă. Alege O temă (ex. „lupta”,
+   „captura”, „dimineața pe apă”) și păstrează doar ce o servește. Singura excepție: un „flash” de max 1.5 s
+   la început cu momentul cel mai tare (marcat flash=true), apoi povestea de la capăt, în ordine.
+   Pentru fiecare bucată dă și phase (etapa de mai sus) și focus {x, y} (0-1) = unde e subiectul important în
+   cadru (peștele, bila/momeala, mulineta, fața), ca zoom-ul să meargă exact acolo.
 4. Alege stilul de montaj potrivit: cinematic | comedy | actiune | documentar | emotional | viral.
 5. Alege atmosfera sonoră (music): linistit (peisaj, apus, așteptare) | suspans (trasă, luptă) | epic (captura, final
    puternic) | vesel (amuzant) | fara (când sunetul original e important, ex. vorbit)."""
@@ -168,7 +175,8 @@ def direct(brand: dict, path: str, an: dict, transcript: str = "", avoid: list[s
         f"Ce se aude: {transcript[:1500] or '(fără vorbire)'}\n\n{DIRECTOR}\n\n{RULES}{_avoid(avoid)}{_angle()}\n"
         "Răspunde DOAR cu JSON: {\"scenes\": [{\"start\": 0, \"end\": 0, \"what\": \"...\"}], "
         "\"key_moments\": [{\"t\": 0, \"what\": \"...\", \"importance\": 1}], "
-        "\"plan\": {\"style\": \"...\", \"music\": \"linistit|suspans|epic|vesel|fara\", \"segments\": [{\"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\"}], "
+        "\"plan\": {\"style\": \"...\", \"music\": \"linistit|suspans|epic|vesel|fara\", \"segments\": [{\"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\", "
+        "\"phase\": \"lupta\", \"flash\": false, \"focus\": {\"x\": 0.5, \"y\": 0.5}}], "
         "\"why\": \"de ce ai gândit montajul așa, o propoziție\"}, "
         "\"description\": \"ce se vede, pe scurt\", "
         "\"hooks\": [{\"text\": \"...\", \"style\": \"intrebare|curiozitate|afirmatie|numar|provocare\"} x5], "
@@ -202,7 +210,11 @@ răsplată la final), pune în lumină ce contează (peștele, lupta, reacția, 
 Pentru fiecare bucată: asset (id-ul clipului), start, end (secunde din clipul acela), speed (1 sau 0.5 doar pe momente
 spectaculoase scurte), frame (normal | macro | reactie | larg), text scurt opțional (max 6 cuvinte), transition
 (cut | fade | fadewhite | zoomin | smoothleft | dissolve). Bucăți de 0.6-5 secunde. Ultima bucată poate fi
-„freeze” (imagine înghețată pe captură) dacă ajută finalul."""
+„freeze” (imagine înghețată pe captură) dacă ajută finalul.
+LOGICA E OBLIGATORIE: ordinea evenimentelor reale (pregătire/nădire → lansare → așteptare → trasă → luptă → mincior →
+captura → poze → eliberare), iar între ieșiri diferite, în ordinea datelor. Alege o temă și păstrează doar ce o servește
+(nu pui nădire într-un film despre luptă, nu pui captura înainte de trasă). Excepție: un flash de max 1.5 s la început
+(flash=true) cu momentul cel mai tare. Dă pentru fiecare bucată phase și focus {x, y} (unde e peștele/bila/subiectul)."""
 
 
 def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: list[str] | None = None) -> dict | None:
@@ -216,7 +228,7 @@ def direct_multi(brand: dict, library: list[dict], request: str = "", avoid: lis
               "JSON: {\"title\": \"titlu scurt pentru final, opțional\", \"style\": \"cinematic|comedy|actiune|documentar|emotional|viral\", "
               "\"music\": \"linistit|suspans|epic|vesel|fara (atmosfera sonoră potrivită)\", "
               "\"segments\": [{\"asset\": 0, \"start\": 0, \"end\": 0, \"speed\": 1, \"frame\": \"normal\", \"text\": \"\", "
-              "\"transition\": \"cut\", \"freeze\": false}], \"hook\": {\"text\": \"...\", \"style\": \"...\"}, "
+              "\"transition\": \"cut\", \"freeze\": false, \"phase\": \"lupta\", \"flash\": false, \"focus\": {\"x\": 0.5, \"y\": 0.5}}], \"hook\": {\"text\": \"...\", \"style\": \"...\"}, "
               "\"caption\": \"...\", \"hashtags\": [\"#...\"], \"why\": \"o propoziție\"}")
     r = _ask(_system(brand), prompt, max_tokens=3000)
     return r if r and r.get("hook") else None

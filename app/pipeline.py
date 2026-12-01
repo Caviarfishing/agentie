@@ -239,7 +239,7 @@ def make_recap(brand_key: str, title: str = "", days: int = 90, asset_ids: list[
     rnd = random.Random(seed)
     title = title or rnd.choice(RECAP_TITLES)
     hook = brain.recap_hook(b, title, avoid=recent_hooks(brand_key))
-    items = [(v.path, json.loads(v.analysis)["an"]) for v in vids]
+    items = [(v.path, json.loads(v.analysis)["an"]) for v in sorted(vids, key=lambda v: v.id)]  # în ordinea reală
     r = recap_variant(b, f"{brand_key}_recap_{seed}", items, hook, title, photos=pics, seed=seed, look=look)
     r["meta"] = {"assets": [a.id for a in rows], "title": title}
     _save_clips(brand_key, vids[0].id, [r], {"caption": "", "hashtags": []})

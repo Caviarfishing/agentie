@@ -33,6 +33,8 @@ class Part:
     shake: bool = False      # imagine care se zguduie (stil Acțiune)
     freeze: float = 0.0      # secunde de imagine înghețată la final (stil Comedy)
     speed_audio: bool = True # False = fără sunetul original (ex. slow-motion emoțional)
+    fx: float = 0.5          # punctul de interes (0-1): zoom-ul merge spre el (peștele, bila, mâinile)
+    fy: float = 0.5
 
     @property
     def is_image(self) -> bool:
@@ -84,7 +86,8 @@ def _frame_chain(p: Part, L: float) -> str:
     """Tipul de cadru: cum se încadrează imaginea în formatul vertical."""
     base = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
     z0, push = p.zoom, p.push
-    y = "(ih-oh)/2"
+    fx, fy = min(1.0, max(0.0, p.fx)), min(1.0, max(0.0, p.fy))
+    y = f"(ih-oh)*{fy:.3f}"
     if p.frame == "macro":        # detaliu: zoom strâns, claritate mărită
         z0, push = max(z0, 1.7), max(push, 0.08)
     elif p.frame == "reactie":    # prim-plan: zoom pe treimea de sus (fața)
@@ -92,7 +95,7 @@ def _frame_chain(p: Part, L: float) -> str:
     mv = ""
     if push or z0 != 1.0:
         mv = (f",scale=w='trunc({W}*{z0}*(1+{push}*t/{L:.3f})/2)*2':h='trunc({H}*{z0}*(1+{push}*t/{L:.3f})/2)*2'"
-              f":eval=frame,crop={W}:{H}:x='(iw-ow)/2':y='{y}'")
+              f":eval=frame,crop={W}:{H}:x='(iw-ow)*{fx:.3f}':y='{y}'")
     if p.frame == "macro":
         mv += ",unsharp=7:7:1.2,vignette=angle=PI/3"
     if p.shake:

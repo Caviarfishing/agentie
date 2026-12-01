@@ -88,7 +88,7 @@ def _plan_parts(src: str, an: dict, plan: dict, rnd: random.Random) -> list[Part
     """Bucățile alese de regizorul AI, verificate (în limitele clipului, lungimi rezonabile)."""
     d = an["duration"]
     out = []
-    for k, sg in enumerate(plan.get("segments", [])[:14]):
+    for k, sg in enumerate(logical_order(plan.get("segments", []))[:14]):
         try:
             a, b = max(0.0, float(sg["start"])), min(d - 0.05, float(sg["end"]))
         except (KeyError, TypeError, ValueError):
@@ -101,8 +101,10 @@ def _plan_parts(src: str, an: dict, plan: dict, rnd: random.Random) -> list[Part
             b = min(b, a + 2.2)
         fr = sg.get("frame", "normal")
         fr = fr if fr in ("normal", "macro", "reactie", "larg") else "normal"
+        fo = sg.get("focus") if isinstance(sg.get("focus"), dict) else {}
         out.append(Part(src, a, b, speed=sp, frame=fr, text=str(sg.get("text", "") or "")[:40],
-                        zoom=1.1 if sp < 1 else (1.12 if k % 2 else 1.0), push=0.05,
+                        fx=float(fo.get("x", 0.5) or 0.5), fy=float(fo.get("y", 0.5) or 0.5),
+                        zoom=1.15 if (sp < 1 or fo) else (1.12 if k % 2 else 1.0), push=0.05,
                         trans="cut" if k == 0 else rnd.choice(["auto", "cut", "auto"])))
     return out
 
@@ -226,6 +228,43 @@ def slides_variant(brand: dict, name: str, broll: list[tuple[str, float, float]]
     parts.append(part(s0, a0, b0, 2.6, trans="fade"))
     r = _finish(_edit(brand, parts, hook, with_music=True), name, None)
     return {**r, "fmt": fmt, "hook": hook["text"], "hook_style": hook["style"]}
+
+
+PHASES = ["pregatire", "nadire", "lansare", "asteptare", "trasa", "lupta", "mincior", "captura", "poze", "cantar",
+          "eliberare", "peisaj", "final"]
+
+
+def _phase_rank(sg: dict) -> int:
+    ph = str(sg.get("phase", "")).lower().replace("ă", "a").replace("â", "a").replace("î", "i").replace("ș", "s").replace("ț", "t")
+    for i, name in enumerate(PHASES):
+        if name in ph:
+            return i
+    return -1
+
+
+def logical_order(segs: list[dict], asset_order: dict | None = None) -> list[dict]:
+    """Păstrează povestea logică: flash-ul (dacă e) primul, apoi etapele în ordinea reală,
+    iar în aceeași etapă după dată/clip și secundă. Elimină bucățile repetate."""
+    flash = [s for s in segs if s.get("flash")][:1]
+    rest = [s for s in segs if not s.get("flash")]
+    ao = asset_order or {}
+    known = [s for s in rest if _phase_rank(s) >= 0]
+    if len(known) >= max(2, len(rest) // 2):
+        ranks, last = [], 0
+        for s in rest:      # etapele necunoscute stau lângă vecinul lor
+            r = _phase_rank(s)
+            last = r if r >= 0 else last
+            ranks.append(last)
+        order = sorted(range(len(rest)), key=lambda i: (ranks[i], ao.get(rest[i].get("asset"), 0), float(rest[i].get("start", 0))))
+        rest = [rest[i] for i in order]
+    out, seen = [], set()
+    for s in flash + rest:
+        key = (s.get("asset"), round(float(s.get("start", 0)), 1))
+        if key in seen and not s.get("flash"):
+            continue
+        seen.add(key)
+        out.append(s)
+    return out
 
 
 # ================= STILURI DE MONTAJ =================
@@ -366,10 +405,9 @@ def recap_variant(brand: dict, name: str, items: list[tuple[str, dict]], hook: d
     rnd = random.Random(seed)
     moments = []
     for src, an in items:
-        for t in _top_moments(an, 4 if len(items) < 4 else 2):
+        for t in sorted(_top_moments(an, 4 if len(items) < 4 else 2)):
             moments.append((src, t, an["duration"]))
-    rnd.shuffle(moments)
-    moments = moments[:18]
+    moments = moments[:18]   # în ordinea reală: clipurile în ordinea încărcării, momentele în ordinea din clip
     best_src, best_an = max(items, key=lambda it: max(it[1]["score"]) if it[1]["score"] else 0)
     n = len(moments) + len(photos or [])
     parts: list[Part] = []
@@ -415,7 +453,8 @@ def multi_variant(brand: dict, name: str, sources: dict, plan: dict, seed: int =
     """sources: {asset_id: (cale, analiză)}. Planul vine de la regizorul AI."""
     rnd = random.Random(seed)
     parts: list[Part] = []
-    for k, sg in enumerate(plan.get("segments", [])[:24]):
+    order = {aid: i for i, aid in enumerate(sorted(sources))}   # id mai mic = încărcat mai devreme
+    for k, sg in enumerate(logical_order(plan.get("segments", []), order)[:24]):
         try:
             src, an = sources[int(sg["asset"])]
             d = an["duration"]
@@ -430,8 +469,10 @@ def multi_variant(brand: dict, name: str, sources: dict, plan: dict, seed: int =
             b = min(b, a + 2.2)
         fr = sg.get("frame", "normal") if sg.get("frame") in ("normal", "macro", "reactie", "larg") else "normal"
         tr = sg.get("transition", "auto")
+        fo = sg.get("focus") if isinstance(sg.get("focus"), dict) else {}
         parts.append(Part(src, a, b, speed=sp, frame=fr, text=str(sg.get("text", "") or "")[:40], push=0.05,
-                          zoom=1.1 if sp < 1 else 1.0, trans=("cut" if not parts else (tr if tr in TRANS_OK else "auto")),
+                          fx=float(fo.get("x", 0.5) or 0.5), fy=float(fo.get("y", 0.5) or 0.5),
+                          zoom=1.15 if (sp < 1 or fo) else 1.0, trans=("cut" if not parts else (tr if tr in TRANS_OK else "auto")),
                           freeze=2.5 if sg.get("freeze") else 0.0, speed_audio=sp == 1.0))
     if len(parts) < 2:
         raise RuntimeError("Regizorul nu a găsit destule momente potrivite.")

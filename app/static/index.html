@@ -91,7 +91,7 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
   <h2>Materialele tale</h2><p class="mut" style="margin-top:-4px">Din oricare poți face oricând clipuri noi. Bifează mai multe ☑ ca să faci un film din ele.</p><div id="assets"></div>
 </section>
 <section id="t-new">
-  <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip pentru Descarcă.</p>
+  <p class="mut">Aprobă și gata: agentul scrie textul, alege hashtagurile și ora și programează postarea. Ține apăsat pe un clip sau apasă ⋯ pentru Text, Muzică, Refă, Descarcă, Șterge.</p>
   <button class="btn" id="okall" style="width:100%;margin-bottom:10px">Aprobă toate și programează</button>
   <div class="cards" id="newc"></div>
 </section>
@@ -162,7 +162,10 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 </section>
 </main>
 <div class="sheet" id="sheet" hidden><div class="box"><div class="mut" id="sheetT"></div>
-<a class="btn" id="sDown" download>Descarcă clipul</a><button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Anulează</button></div></div>
+<button class="btn" id="sMain">Aprobă</button>
+<div class="row"><button class="btn sec" id="sText">✏️ Text</button><button class="btn sec" id="sMus">🎵 Muzică</button></div>
+<div class="row"><button class="btn sec" id="sRegen">🔄 Refă</button><a class="btn sec" id="sDown" download>⬇️ Descarcă</a></div>
+<button class="btn sec" id="sGal">Scoate din galerie</button><button class="btn bad" id="sDel">Șterge clipul</button><button class="btn sec" id="sNo">Închide</button></div></div>
 <div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
 <div id="rs-cnt-w" hidden><label>Câte clipuri noi</label><div class="opts" id="rs-cnt"></div></div>
 <div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
@@ -250,7 +253,12 @@ function longpress(el,fn){let t,x0,y0;
 let SHEET=null,SHEET_AT=0;
 function sheet(cid){const c=CLIPS[cid];if(!c)return;SHEET=cid;$('#sheetT').textContent=(FMT[c.fmt]||c.fmt)+' · „'+c.hook+'”';
   $('#sDown').href=c.url;$('#sDown').setAttribute('download','caviar_'+cid+'.mp4');$('#sGal').hidden=c.status!=='aprobat';
+  $('#sMain').textContent=c.status==='aprobat'?'📤 Postează / programează':'✅ Aprobă';$('#sMain').hidden=c.status==='regenerare';
   SHEET_AT=Date.now();$('#sheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')}
+function fromSheet(fn){const id=SHEET;$('#sheet').hidden=true;disarm();fn(id)}
+$('#sMain').onclick=()=>fromSheet(async id=>{const c=CLIPS[id];if(c.status==='aprobat')return openPost(id);
+  const r=await j(`/api/clips/${id}/approve`,{method:'POST'});history.back();if(r.when)toast('Aprobat și programat: '+r.when.replace('T',' la '));load()});
+$('#sText').onclick=()=>fromSheet(openTexts);$('#sMus').onclick=()=>fromSheet(openMusic);$('#sRegen').onclick=()=>fromSheet(openRegen);
 $('#sNo').onclick=()=>history.back();$('#sheet').onclick=e=>{if(e.target.id==='sheet'&&Date.now()-SHEET_AT>700)history.back()};
 $('#sDown').addEventListener('click',()=>setTimeout(()=>history.back(),300));
 $('#sGal').onclick=async()=>{await j(`/api/clips/${SHEET}/unapprove`,{method:'POST'});history.back();load()};
@@ -264,8 +272,7 @@ function clipCard(c,mode){
   return `<div class="clip" data-cid="${c.id}"><div class="th"><img src="${c.thumb}?v=${c.id}" alt="" draggable="false">
     ${busy?'<div class="busy"><div class="spin"></div>Se reface…<span class="mut">câteva minute</span></div>':`<button class="play" data-play="${c.id}" aria-label="Vezi clipul"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>`}</div>
     <div class="meta"><span class="mut">${esc(FMT[c.fmt]||c.fmt)}${c.style?' · '+esc(STYN[c.style]||c.style):''} · ${Math.round(c.duration)} s</span><span class="hk">„${esc(c.hook)}”</span></div>
-    ${busy?'':mode==='new'?`<div class="acts" style="grid-template-columns:repeat(5,1fr)"><button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button><button class="btn sec sm" data-a="text" data-id="${c.id}">✏️Text</button><button class="btn sec sm" data-a="music" data-id="${c.id}">🎵Muzică</button><button class="btn sec sm" data-a="regen" data-id="${c.id}">${IC.re}Refă</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`
-     :`<div class="acts" style="grid-template-columns:2fr 1fr 1fr 1fr"><button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button><button class="btn sec sm" data-a="text" data-id="${c.id}">✏️Text</button><button class="btn sec sm" data-a="music" data-id="${c.id}">🎵</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`}
+    ${busy?'':`<div class="acts" style="grid-template-columns:3fr 1fr">${mode==='new'?`<button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button>`:`<button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button>`}<button class="btn sec sm" data-a="more" data-id="${c.id}" aria-label="Mai multe opțiuni" style="font-size:20px">⋯</button></div>`}
   </div>`}
 function wire(root){
   root.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const el=b.closest('.th');if(el._lp){el._lp=false;return}play(CLIPS[b.dataset.play].url)});
@@ -275,6 +282,7 @@ function wire(root){
       await fetch('/api/clips/'+id,{method:'DELETE'});return load()}
     if(a==='post')return openPost(+id);
     if(a==='regen')return openRegen(+id);
+    if(a==='more')return sheet(+id);
     if(a==='text')return openTexts(+id);
     if(a==='music')return openMusic(+id);
     b.disabled=true;const r=await j(`/api/clips/${id}/${a}`,{method:'POST'});

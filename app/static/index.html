@@ -153,6 +153,9 @@ dialog{background:#000;border:0;padding:0;border-radius:16px;max-width:96vw}dial
 <div class="sheet" id="rsheet" hidden><div class="box"><b>Refă clipul</b><span class="mut">Alege ce vrei schimbat sau lasă „Automat”.</span>
 <div id="rs-cnt-w" hidden><label>Câte clipuri noi</label><div class="opts" id="rs-cnt"></div></div>
 <div id="rs-pref"></div><button class="btn" id="rsGo">Refă cu alegerile astea</button><button class="btn sec" id="rsNo">Anulează</button></div></div>
+<div class="sheet" id="tsheet" hidden><div class="box" style="max-height:85vh;overflow:auto"><b>Textele de pe clip</b>
+<span class="mut">Scrie ce vrei să apară. Gol = fără text pe bucata aceea. Montajul rămâne același.</span>
+<div id="tsbody"></div><button class="btn" id="tsGo">Refă clipul cu textele mele</button><button class="btn sec" id="tsNo">Anulează</button></div></div>
 <dialog id="dlg"><button id="dlgX" class="btn sec" style="width:100%;border-radius:0;min-height:48px">✕ Închide clipul</button><video id="dv" controls playsinline></video><img id="di" alt="" hidden style="max-width:96vw;max-height:80vh;display:block"></dialog>
 <nav>
   <button class="on" data-t="t-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Încarcă</button>
@@ -191,7 +194,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t)
 $('#gear').onclick=()=>go('t-set');
 history.replaceState({t:'t-up',root:true},'');history.pushState({t:'t-up'},'');
 function closeVid(){$('#dv').pause();if($('#dlg').open)$('#dlg').close()}
-function closeSheet(){if(!$('#rsheet').hidden){$('#rsheet').hidden=true;return true}
+function closeSheet(){if(!$('#tsheet').hidden){$('#tsheet').hidden=true;return true}
+  if(!$('#rsheet').hidden){$('#rsheet').hidden=true;return true}
   if(!$('#sheet').hidden){$('#sheet').hidden=true;disarm();return true}return false}
 window.addEventListener('popstate',e=>{
   if($('#dlg').open){closeVid();return}
@@ -233,8 +237,8 @@ function clipCard(c,mode){
   return `<div class="clip" data-cid="${c.id}"><div class="th"><img src="${c.thumb}?v=${c.id}" alt="" draggable="false">
     ${busy?'<div class="busy"><div class="spin"></div>Se reface…<span class="mut">câteva minute</span></div>':`<button class="play" data-play="${c.id}" aria-label="Vezi clipul"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>`}</div>
     <div class="meta"><span class="mut">${esc(FMT[c.fmt]||c.fmt)}${c.style?' · '+esc(STYN[c.style]||c.style):''} · ${Math.round(c.duration)} s</span><span class="hk">„${esc(c.hook)}”</span></div>
-    ${busy?'':mode==='new'?`<div class="acts"><button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button><button class="btn sec sm" data-a="regen" data-id="${c.id}">${IC.re}Refă</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`
-     :`<div class="acts" style="grid-template-columns:2fr 1fr"><button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`}
+    ${busy?'':mode==='new'?`<div class="acts" style="grid-template-columns:repeat(4,1fr)"><button class="btn sm" data-a="approve" data-id="${c.id}">${IC.ok}Aprobă</button><button class="btn sec sm" data-a="text" data-id="${c.id}">✏️Text</button><button class="btn sec sm" data-a="regen" data-id="${c.id}">${IC.re}Refă</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`
+     :`<div class="acts" style="grid-template-columns:2fr 1fr 1fr"><button class="btn sm" data-a="post" data-id="${c.id}">${IC.send}Postează</button><button class="btn sec sm" data-a="text" data-id="${c.id}">✏️Text</button><button class="btn bad sm" data-a="del" data-id="${c.id}">${IC.del}Șterge</button></div>`}
   </div>`}
 function wire(root){
   root.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{const el=b.closest('.th');if(el._lp){el._lp=false;return}play(CLIPS[b.dataset.play].url)});
@@ -244,9 +248,19 @@ function wire(root){
       await fetch('/api/clips/'+id,{method:'DELETE'});return load()}
     if(a==='post')return openPost(+id);
     if(a==='regen')return openRegen(+id);
+    if(a==='text')return openTexts(+id);
     b.disabled=true;const r=await j(`/api/clips/${id}/${a}`,{method:'POST'});
     if(a==='approve'&&r.when)toast('Aprobat și programat: '+r.when.replace('T',' la '));load()})}
 let RCID=0;
+let TCID=0;
+async function openTexts(id){TCID=id;const t=await j(`/api/clips/${id}/texts`);
+  $('#tsbody').innerHTML=t.editable?`<label>Hook (primele secunde)</label><textarea id="tshook" style="min-height:60px">${esc(t.hook)}</textarea>`+
+    t.parts.map((p,i)=>`<label>Bucata ${i+1} · ${p.dur} s</label><input data-ti="${i}" value="${esc(p.text)}" placeholder="fără text">`).join(''):
+    '<p class="mut">Clipul acesta e făcut înainte de funcția asta. Apasă „Refă” o dată și apoi poți schimba textele.</p>';
+  $('#tsGo').hidden=!t.editable;$('#tsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-new',sheet:1},'')}
+$('#tsNo').onclick=()=>history.back();
+$('#tsGo').onclick=async()=>{const texts=[...$('#tsbody').querySelectorAll('[data-ti]')].map(i=>i.value);const hook=$('#tshook').value;history.back();
+  await j(`/api/clips/${TCID}/texts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hook,texts})});toast('Se refac textele. Durează un minut.');load()};
 let RMODE='clip';
 function openRemake(aid){RMODE='asset';RCID=aid;$('#rs-cnt-w').hidden=false;chips($('#rs-cnt'),[['1','1'],['3','3'],['5','5'],['10','10']],'3');
   prefBox($('#rs-pref'));$('#rsheet').hidden=false;history.pushState({t:(history.state||{}).t||'t-up',sheet:1},'')}

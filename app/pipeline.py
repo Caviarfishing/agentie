@@ -23,10 +23,13 @@ def _save_clips(brand_key: str, asset_id, results: list[dict], ideas: dict):
         for r in results:
             if not ideas.get("caption") and r.get("caption"):
                 ideas = {**ideas, "caption": r["caption"]}
+            meta = dict(r.get("meta") or {})
+            if r.get("edit"):
+                meta["edit"] = r["edit"]
             s.add(Clip(brand=brand_key, asset_id=asset_id, path=r["path"], thumb=r["thumb"], duration=r["duration"],
                        hook=r["hook"], hook_style=r["hook_style"], fmt=r["fmt"],
                        style=r.get("style", ""), frame=r.get("frame", "auto"), look=r.get("look", "auto"),
-                       meta=json.dumps(r.get("meta", {}), ensure_ascii=False) if r.get("meta") else "",
+                       meta=json.dumps(meta, ensure_ascii=False) if meta else "",
                        caption=ideas.get("caption", ""), hashtags=" ".join(ideas.get("hashtags", []))))
         s.commit()
 
@@ -400,7 +403,6 @@ def regenerate_clip(clip_id: int, style: str = "auto", frame: str = "auto", look
         remove_clip(clip_id)
     except Exception:
         log.error(traceback.format_exc())
-        _set_clip(clip_id, status="nou")
 
 
 def _set_clip(clip_id, **kw):
@@ -411,3 +413,32 @@ def _set_clip(clip_id, **kw):
                 setattr(c, k, v)
             s.add(c)
             s.commit()
+
+
+def retext_clip(clip_id: int, hook: str, texts: list[str]) -> None:
+    """Același montaj, cu textele scrise de tine (hook-ul și textele de pe bucăți)."""
+    import os
+    import random as _r
+    from .config import OUT
+    from .video.render import edit_from_dict, render
+    with session() as s:
+        c = s.get(Clip, clip_id)
+    if not c:
+        return
+    try:
+        meta = json.loads(c.meta or "{}")
+        e = edit_from_dict(meta["edit"])
+        e.hook = hook.strip()
+        for p, t in zip(e.parts, texts):
+            p.text = (t or "").strip()[:60]
+        out = str(OUT / f"{c.brand}_txt_{clip_id}_{_r.randint(1000, 9999)}.mp4")
+        r = render(e, out)
+        old = (c.path, c.thumb)
+        meta["edit"] = r["edit"]
+        _set_clip(clip_id, path=r["path"], thumb=r["thumb"], duration=r["duration"], hook=e.hook,
+                  meta=json.dumps(meta, ensure_ascii=False))
+        for f in old:
+            if f and os.path.exists(f) and f not in (r["path"], r["thumb"]):
+                os.remove(f)
+    except Exception:
+        log.error(traceback.format_exc())

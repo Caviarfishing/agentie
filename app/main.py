@@ -379,6 +379,36 @@ def _auto_post_bg(cid: int):
     threading.Thread(target=auto_post, args=(cid,), daemon=True).start()
 
 
+@app.get("/api/clips/{cid}/texts", dependencies=[Depends(auth)])
+def clip_texts(cid: int):
+    import json as _json
+    with session() as s:
+        c = s.get(Clip, cid)
+    if not c:
+        raise HTTPException(404)
+    e = (_json.loads(c.meta or "{}")).get("edit")
+    if not e:
+        return {"editable": False, "hook": c.hook, "parts": []}
+    return {"editable": True, "hook": e.get("hook", ""),
+            "parts": [{"text": p.get("text", ""), "dur": round((p["end"] - p["start"]) / p.get("speed", 1) if not
+                       str(p["src"]).lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else p.get("dur", 3), 1)}
+                      for p in e.get("parts", [])]}
+
+
+@app.post("/api/clips/{cid}/texts", dependencies=[Depends(auth)])
+async def save_clip_texts(cid: int, request: Request):
+    body = await request.json()
+    with session() as s:
+        c = s.get(Clip, cid)
+        if not c:
+            raise HTTPException(404)
+    import threading
+    from .pipeline import retext_clip
+    threading.Thread(target=retext_clip, args=(cid, str(body.get("hook", ""))[:80],
+                                               [str(t)[:60] for t in body.get("texts", [])][:30]), daemon=True).start()
+    return {"ok": True}
+
+
 @app.post("/api/clips/approve_all", dependencies=[Depends(auth)])
 def approve_all_clips(brand: str = Form(...)):
     """Aprobă toate propunerile dintr-un tap: fiecare primește text și oră și se programează singur."""

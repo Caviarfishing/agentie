@@ -38,6 +38,8 @@ def _worker():
                 pipeline.process_asset(*args)
             elif kind == "regen":
                 pipeline.regenerate_clip(*args)
+            elif kind == "retext":
+                pipeline.retext_clip(*args)
             elif kind == "remake":
                 pipeline.remake_asset(*args)
                 notify("Clipuri noi gata", "Le găsești în fila Noi.")

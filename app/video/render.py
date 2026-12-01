@@ -279,9 +279,16 @@ def _sfx(tmp: str, kind: str) -> str:
 
 def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
     tmp = tempfile.mkdtemp(prefix="render_", dir=str(TMP))
+    orig = list(edit.parts)
     try:
-        return _render(edit, out, preset, tmp)
+        r = _render(edit, out, preset, tmp)
+        edit.parts = orig
+        from dataclasses import asdict
+        r["edit"] = asdict(edit)          # rețeta montajului: din ea se poate reface clipul cu alt text
+        r["edit"]["music"] = "" if tmp in (edit.music or "") else edit.music
+        return r
     finally:
+        edit.parts = orig
         if not os.environ.get("RENDER_DEBUG"):
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -430,3 +437,11 @@ def _render(edit: Edit, out: str, preset: str, tmp: str) -> dict:
     thumb = out.rsplit(".", 1)[0] + ".jpg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.9", "-i", out, "-frames:v", "1", "-q:v", "3", thumb], check=True)
     return {"path": out, "thumb": thumb, "duration": round(total, 2), "timeline": tl}
+
+
+def edit_from_dict(d: dict) -> Edit:
+    d = dict(d)
+    parts = [Part(**p) for p in d.pop("parts", [])]
+    d["sfx"] = [tuple(x) for x in d.get("sfx", [])]
+    d["subtitles"] = [tuple(x) for x in d.get("subtitles", [])]
+    return Edit(parts=parts, **{k: v for k, v in d.items() if k in Edit.__dataclass_fields__})

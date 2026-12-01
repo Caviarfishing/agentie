@@ -8,3 +8,4 @@ httpx
 anthropic
 numpy
 faster-whisper
+python-dotenv

@@ -5,7 +5,7 @@ import tempfile
 import textwrap
 from dataclasses import dataclass, field
 
-from ..config import FONT_BOLD, FONT_SEMI
+from ..config import FONT_BOLD, FONT_SEMI, TMP
 
 W, H, FPS = 1080, 1920, 30
 
@@ -56,7 +56,12 @@ def _txt(tmp: str, name: str, content: str) -> str:
     p = os.path.join(tmp, name)
     with open(p, "w", encoding="utf-8") as f:
         f.write(content)
-    return p.replace(":", r"\:")
+    return _fp(p)
+
+
+def _fp(p: str) -> str:
+    """Cale sigură în filtrele ffmpeg, și pe Windows (I:\\... → I\\:/...)."""
+    return str(p).replace("\\", "/").replace(":", r"\:")
 
 
 def _hex(c: str) -> str:
@@ -84,7 +89,7 @@ def _ass(subs, path, accent):
 
 
 def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
-    tmp = tempfile.mkdtemp(prefix="render_")
+    tmp = tempfile.mkdtemp(prefix="render_", dir=str(TMP))
     inputs, chains, vlabels, alabels = [], [], [], []
     t_cursor, timeline = 0.0, []
     for i, p in enumerate(edit.parts):
@@ -124,18 +129,18 @@ def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
     steps = []
     if edit.brand_tag:
         f_tag = _txt(tmp, "tag.txt", edit.brand_tag)
-        steps.append(f"drawtext=fontfile={FONT_SEMI}:textfile='{f_tag}':fontsize=38:fontcolor=white@0.9:"
+        steps.append(f"drawtext=fontfile='{_fp(FONT_SEMI)}':textfile='{f_tag}':fontsize=38:fontcolor=white@0.9:"
                      f"x=48:y=86:shadowcolor=black@0.6:shadowx=2:shadowy=2")
     for k, (a, b, p) in enumerate(timeline):
         if p.text:
             f_p = _txt(tmp, f"part{k}.txt", _wrap(p.text, 18))
-            steps.append(f"drawtext=fontfile={FONT_BOLD}:textfile='{f_p}':fontsize=82:fontcolor=white:line_spacing=14:"
+            steps.append(f"drawtext=fontfile='{_fp(FONT_BOLD)}':textfile='{f_p}':fontsize=82:fontcolor=white:line_spacing=14:"
                          f"borderw=6:bordercolor=black@0.85:x=(w-text_w)/2:y=(h-text_h)/2-120:"
                          f"enable='between(t,{a + 0.05:.2f},{b - 0.05:.2f})':alpha='min(1,(t-{a:.2f})/0.25)'")
     cta_len = 1.6 if total < 12 else 2.4
     hook_end = min(edit.hook_secs, total - cta_len - 0.1)
     f_hook = _txt(tmp, "hook.txt", _wrap(edit.hook, 16))
-    steps.append(f"drawtext=fontfile={FONT_BOLD}:textfile='{f_hook}':fontsize=88:fontcolor=black:line_spacing=12:"
+    steps.append(f"drawtext=fontfile='{_fp(FONT_BOLD)}':textfile='{f_hook}':fontsize=88:fontcolor=black:line_spacing=12:"
                  f"box=1:boxcolor={acc}:boxborderw=26:x=(w-text_w)/2:y=h*0.17:"
                  f"enable='between(t,0,{hook_end:.2f})':alpha='min(1,t/0.12)'")
     cta_start = total - cta_len
@@ -143,16 +148,16 @@ def render(edit: Edit, out: str, preset: str = "veryfast") -> dict:
     f_cta = _txt(tmp, "cta.txt", _wrap(title.strip(), 20))
     on = f"enable='gte(t,{cta_start:.2f})':alpha='min(1,(t-{cta_start:.2f})/0.3)'"
     steps.append(f"drawbox=x=0:y=0:w=iw:h=ih:color=black@0.5:t=fill:enable='gte(t,{cta_start:.2f})'")
-    steps.append(f"drawtext=fontfile={FONT_BOLD}:textfile='{f_cta}':fontsize=72:fontcolor=white:line_spacing=14:"
+    steps.append(f"drawtext=fontfile='{_fp(FONT_BOLD)}':textfile='{f_cta}':fontsize=72:fontcolor=white:line_spacing=14:"
                  f"x=(w-text_w)/2:y=h/2-text_h-20:{on}")
     if link.strip():
         f_link = _txt(tmp, "link.txt", link.strip())
-        steps.append(f"drawtext=fontfile={FONT_SEMI}:textfile='{f_link}':fontsize=48:fontcolor={acc}:"
+        steps.append(f"drawtext=fontfile='{_fp(FONT_SEMI)}':textfile='{f_link}':fontsize=48:fontcolor={acc}:"
                      f"x=(w-text_w)/2:y=h/2+30:{on}")
     if edit.subtitles:
         ass = os.path.join(tmp, "subs.ass")
         _ass(edit.subtitles, ass, edit.accent)
-        steps.append(f"subtitles='{ass}':fontsdir=/usr/share/fonts/opentype/inter")
+        steps.append(f"subtitles='{_fp(ass)}':fontsdir='{_fp(os.path.dirname(FONT_BOLD))}'")
     chains.append(f"{v}{','.join(steps)}[tv]")
     chains.append(f"color=c={acc}:s={W}x12:r={FPS}[bar]")
     chains.append(f"[tv][bar]overlay=x='-w+W*t/{total:.3f}':y=H-12:shortest=1[vout]")
